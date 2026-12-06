@@ -2,12 +2,17 @@ import {
   BOX_SIZE, PACK_SIZE, SAVE_KEY, STARTER_CARDS, buyPack, collectPack, evaluateStrike,
   newGame, parseSave, recordStrike, refreshDailyBox, refreshPool, revealCard, shopDay, spareCards, startMatch, tearPack,
 } from './game-state.mjs?v=one-screen-4';
-import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=album-worlds-2';
+import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=gamepad-1';
+import { createGamepad } from './gamepad.mjs?v=gamepad-1';
 
 const main = document.querySelector('#main');
 const dialog = document.querySelector('#detail');
 const toast = document.querySelector('#toast');
 const fullscreenButton = document.querySelector('[data-action="fullscreen"]');
+const gamepadButton = document.querySelector('[data-action="gamepad"]');
+const padHud = document.querySelector('#pad-hud');
+const padHints = document.querySelector('#pad-hints');
+const padNameEl = document.querySelector('#pad-name');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const assetRoot = './实物圆卡重绘/';
 const wait = time => new Promise(resolve => setTimeout(resolve, reduceMotion.matches ? 0 : time));
@@ -42,6 +47,36 @@ const feedback = message => {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
 };
+
+let padOn = true;
+let padConnected = false;
+let padName = '手柄';
+let lastInput = 'gamepad';
+let padTarget = null;
+let arenaController = null;
+const padReady = () => padOn && padConnected && Boolean(save);
+
+const gamepad = createGamepad({
+  onPress(name) { padPress(name); },
+  onDirection(direction) { padDirection(direction); },
+  onAim(lx, ly, dt) { padAim(lx, ly, dt); },
+  onConnect(pad) {
+    padConnected = true;
+    padName = /xbox|xinput/i.test(pad.id) ? 'Xbox 手柄' : '手柄';
+    lastInput = 'gamepad';
+    syncPad();
+    if (padOn) feedback('已连接 ' + padName + '，按 A 开始');
+  },
+  onDisconnect() {
+    padConnected = false;
+    syncPad();
+    if (padOn) feedback('手柄已断开');
+  },
+  getMode() {
+    if (!padOn) return 'off';
+    return padMode();
+  },
+});
 
 function readSave() {
   if (!persistent) return null;
@@ -222,6 +257,7 @@ window.addEventListener('resize', () => {
 
 function render() {
   clearTimeout(cpuTimer);
+  arenaController = null;
   if (state.screen === 'open' && !save.pending) state.screen = 'shop';
   if (state.screen === 'arena' && state.arena === 'match' && !save.match) state.arena = 'menu';
   updateCardPagination();
@@ -289,6 +325,7 @@ function render() {
       main.innerHTML = shopView({ ...context, page: state.page, selected: state.slot });
   }
   updateHeader();
+  syncPad();
 }
 
 function navigate(screen, options = {}) {
@@ -388,6 +425,310 @@ function scatter(stage, from, colors, amount, size = 3) {
   }
   requestAnimationFrame(frame);
 }
+
+const tabOrder = ['shop', 'album', 'arena'];
+const focusableSelector = 'button:not(:disabled), select:not(:disabled), input:not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
+
+function padMode() {
+  if (dialog.open || !save) return 'nav';
+  if (state.screen !== 'arena') return 'nav';
+  if (state.arena === 'menu' || state.arena === 'choose') return 'nav';
+  if (state.arena === 'match' && save.match?.turn >= 6) return 'nav';
+  return 'aim';
+}
+
+function primarySelector() {
+  if (!save) return null;
+  if (state.screen === 'shop') return '.hero [data-action="buy"]:not(:disabled), .hero [data-nav="open"]';
+  if (state.screen === 'open') {
+    return save.pending?.opened
+      ? '.reveal-grid [data-reveal]:not(.revealed), .scene-controls [data-action="collect"]:not(:disabled)'
+      : '[data-action="tear"]';
+  }
+  if (state.screen === 'album') return '.album-grid .album-card:not(:disabled), .album-faction';
+  if (state.screen === 'arena') {
+    if (state.arena === 'menu') return '.arena-choice [data-action="practice"]';
+    if (state.arena === 'choose') return '.choose-panel [data-wager], .choose-panel [data-action="start-match"]:not(:disabled)';
+    if (save.match?.turn >= 6) return '.result-box [data-nav="shop"]';
+  }
+  return null;
+}
+
+function focusables(scope) {
+  return [...scope.querySelectorAll(focusableSelector)]
+    .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+}
+
+function padFocus(el) {
+  if (padTarget !== el) {
+    padTarget?.classList.remove('pad-focus');
+    padTarget = el;
+    el.classList.add('pad-focus');
+  }
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function clearPadFocus() {
+  padTarget?.classList.remove('pad-focus');
+  padTarget = null;
+}
+
+function moveFocus(direction) {
+  const scope = dialog.open ? dialog : main;
+  const list = focusables(scope);
+  if (!list.length) return;
+  const current = list.includes(document.activeElement) ? document.activeElement : null;
+  if (!current) {
+    const preferred = !dialog.open && primarySelector() ? main.querySelector(primarySelector()) : null;
+    padFocus(preferred || list[0]);
+    return;
+  }
+  const box = current.getBoundingClientRect();
+  const cx = (box.left + box.right) / 2;
+  const cy = (box.top + box.bottom) / 2;
+  let best = null;
+  let bestScore = Infinity;
+  for (const el of list) {
+    if (el === current) continue;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width && !rect.height) continue;
+    const dx = (rect.left + rect.right) / 2 - cx;
+    const dy = (rect.top + rect.bottom) / 2 - cy;
+    let primary;
+    let cross;
+    let overlap;
+    if (direction === 'left' || direction === 'right') {
+      primary = direction === 'right' ? dx : -dx;
+      cross = Math.abs(dy);
+      overlap = Math.min(box.bottom, rect.bottom) - Math.max(box.top, rect.top);
+    } else {
+      primary = direction === 'down' ? dy : -dy;
+      cross = Math.abs(dx);
+      overlap = Math.min(box.right, rect.right) - Math.max(box.left, rect.left);
+    }
+    if (primary < 3) continue;
+    const score = primary + cross * 2.4 - (overlap > 0 ? Math.min(overlap, 240) : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+  if (best) padFocus(best);
+}
+
+function activate(el) {
+  if (el.tagName === 'SELECT') {
+    if (typeof el.showPicker === 'function') {
+      try { el.showPicker(); return; } catch { /* Fall back to plain focus. */ }
+    }
+    el.focus();
+    return;
+  }
+  el.click();
+}
+
+function engagePad() {
+  if (lastInput === 'gamepad') return false;
+  lastInput = 'gamepad';
+  if (padTarget) return false;
+  const scope = dialog.open ? dialog : main;
+  const preferred = !dialog.open && primarySelector() ? main.querySelector(primarySelector()) : null;
+  const el = preferred || scope.querySelector('button:not(:disabled)');
+  if (!el) return false;
+  padFocus(el);
+  return true;
+}
+
+function padPress(name) {
+  if (!padReady()) return;
+  if (engagePad() && name !== 'start' && name !== 'b' && name !== 'lb' && name !== 'rb') return;
+  if (name === 'a') padConfirm();
+  else if (name === 'b') padBack();
+  else if (name === 'x' || name === 'y') padExtra(name);
+  else if (name === 'lb') cycleTab(-1);
+  else if (name === 'rb') cycleTab(1);
+  else if (name === 'start') openHelp();
+  else if (name === 'ls') arenaController?.recenter();
+}
+
+function padConfirm() {
+  if (dialog.open) {
+    const active = dialog.contains(document.activeElement) ? document.activeElement : null;
+    if (active?.tagName === 'BUTTON' && !active.disabled) active.click();
+    else {
+      const first = dialog.querySelector('button:not(:disabled)');
+      if (first) padFocus(first);
+    }
+    return;
+  }
+  if (padMode() === 'aim' && arenaController) {
+    arenaController.strike();
+    return;
+  }
+  if (state.screen === 'open' && !save.pending?.opened) {
+    void animateTear();
+    return;
+  }
+  const active = document.activeElement;
+  if (active && main.contains(active) && !active.disabled) {
+    activate(active);
+    return;
+  }
+  const selector = primarySelector();
+  const primary = selector ? main.querySelector(selector) : null;
+  if (primary) padFocus(primary);
+}
+
+function padBack() {
+  if (dialog.open) {
+    dialog.close();
+    clearPadFocus();
+    return;
+  }
+  if (state.screen === 'open' || state.screen === 'album') {
+    navigate('shop');
+    return;
+  }
+  if (state.screen === 'arena') {
+    if (state.arena === 'menu') navigate('shop');
+    else navigate('arena', { arena: 'menu' });
+    return;
+  }
+}
+
+function padExtra(key) {
+  if (dialog.open) return;
+  if (state.screen === 'open' && save.pending) {
+    if (!save.pending.opened) {
+      if (key === 'x') void animateTear();
+      return;
+    }
+    const button = main.querySelector(key === 'x'
+      ? '[data-action="reveal-all"]:not(:disabled)'
+      : '[data-action="collect"]:not(:disabled)');
+    if (button) button.click();
+    else if (key === 'y') feedback('先翻开全部 5 张卡');
+    return;
+  }
+  if (state.screen !== 'arena') return;
+  if (state.arena === 'practice') {
+    void act(key === 'x' ? 'demo' : 'reset-practice');
+  } else if (state.arena === 'choose' && key === 'y') {
+    const start = main.querySelector('[data-action="start-match"]:not(:disabled)');
+    if (start) start.click();
+    else feedback('先选满 3 张重复小卡');
+  }
+}
+
+function padDirection(direction) {
+  if (!padReady()) return;
+  lastInput = 'gamepad';
+  if (padMode() === 'aim' && arenaController) {
+    const step = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[direction];
+    arenaController.nudge(step[0] * .14, step[1] * .14);
+    return;
+  }
+  moveFocus(direction);
+}
+
+function padAim(lx, ly, dt) {
+  if (!padReady()) return;
+  if (!lx && !ly) return;
+  lastInput = 'gamepad';
+  if (padMode() === 'aim' && arenaController) arenaController.drift(lx * dt * 1.7, ly * dt * 1.7);
+}
+
+function cycleTab(step) {
+  if (!save) return;
+  const current = state.screen === 'open' ? 'shop' : state.screen;
+  const index = Math.max(0, tabOrder.indexOf(current));
+  navigate(tabOrder[(index + step + tabOrder.length) % tabOrder.length]);
+}
+
+function padHintMarkup() {
+  const key = (name, label) =>
+    `<span class="pad-hint"><i class="pad-key pad-${name}">${name === 'start' ? 'Start' : name.toUpperCase()}</i>${label}</span>`;
+  const text = label => `<span class="pad-hint">${label}</span>`;
+  const parts = [];
+  if (dialog.open) {
+    parts.push(key('a', '选择'), key('b', '关闭'), key('lb', ''), key('rb', '切换'), key('start', '说明'));
+  } else if (padMode() === 'aim') {
+    parts.push(text('左摇杆 瞄准'), key('a', '出手'), key('b', '返回'));
+    if (state.arena === 'practice') parts.push(key('x', '示范'), key('y', '摆卡'));
+    parts.push(key('start', '说明'));
+  } else if (state.screen === 'open') {
+    if (!save?.pending?.opened) parts.push(key('a', '撕开'), key('b', '返回'), key('start', '说明'));
+    else parts.push(text('摇杆 选卡'), key('a', '翻卡'), key('x', '全翻'), key('y', '收卡'), key('b', '返回'));
+  } else if (state.screen === 'album') {
+    parts.push(text('摇杆 浏览'), key('a', '查看'), key('b', '返回'), key('lb', ''), key('rb', '换场'), key('start', '说明'));
+  } else if (state.screen === 'arena') {
+    if (state.arena === 'choose') parts.push(text('摇杆 选卡'), key('a', '加入'), key('y', '开局'), key('b', '返回'), key('start', '说明'));
+    else parts.push(text('摇杆 选择'), key('a', '确认'), key('b', '返回'), key('start', '说明'));
+  } else {
+    parts.push(text('摇杆 选择'), key('a', '确认'), key('lb', ''), key('rb', '换场'), key('start', '说明'));
+  }
+  return parts.join('<span class="pad-sep"></span>');
+}
+
+function syncPad() {
+  if (!padHud) return;
+  padHud.hidden = !padReady();
+  gamepadButton?.setAttribute('aria-pressed', String(padOn));
+  if (!padReady()) return;
+  padNameEl.textContent = padName;
+  const hints = padHintMarkup();
+  if (padHints.innerHTML !== hints) padHints.innerHTML = hints;
+  if (lastInput !== 'gamepad' || dialog.open) return;
+  const selector = primarySelector();
+  const el = selector ? main.querySelector(selector) : null;
+  if (el && el !== padTarget) padFocus(el);
+}
+
+let dialogSource = null;
+
+function showDialog() {
+  if (!dialog.open) dialogSource = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  dialog.showModal();
+  if (lastInput === 'gamepad' && padReady()) {
+    const first = dialog.querySelector('button:not(:disabled)');
+    if (first) padFocus(first);
+  }
+  syncPad();
+}
+
+function openHelp() {
+  dialog.innerHTML = `<div class="dialog-head"><div><h2 id="dialog-title">手柄操作</h2><p>Xbox / XInput 标准布局</p></div>
+      <button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button></div>
+    <ul class="pad-help">
+      <li><b>左摇杆 / 十字键</b>移动光标；拍卡场里用来瞄准</li>
+      <li><b>A</b>确认、翻卡；拍卡场里直接出手</li>
+      <li><b>B</b>返回上一步，关闭弹窗</li>
+      <li><b>X</b>拆包时全部翻开；练习场示范一拍</li>
+      <li><b>Y</b>拆包后收进卡册；练习场重新摆卡</li>
+      <li><b>LB / RB</b>切换小卖部、卡册和拍卡场</li>
+      <li><b>Start</b>打开这份说明</li>
+    </ul>
+    <p class="rule">用鼠标或键盘操作后，第一次按手柄只会选中目标，再按 A 才会执行。</p>`;
+  showDialog();
+}
+
+document.addEventListener('pointerdown', () => { lastInput = 'pointer'; clearPadFocus(); }, true);
+document.addEventListener('keydown', () => { lastInput = 'keyboard'; clearPadFocus(); }, true);
+document.addEventListener('focusin', event => {
+  if (lastInput !== 'gamepad' || !padTarget || padTarget === event.target) return;
+  padTarget.classList.remove('pad-focus');
+  padTarget = event.target;
+  padTarget.classList.add('pad-focus');
+});
+
+dialog.addEventListener('close', () => {
+  const source = dialogSource;
+  dialogSource = null;
+  syncPad();
+  if (!padReady() || lastInput !== 'gamepad') return;
+  if (source?.isConnected) padFocus(source);
+});
 
 function attachTear() {
   const seam = main.querySelector('.seam');
@@ -554,7 +895,7 @@ function openDetail(card, count) {
   const reset = () => { art.removeAttribute('style'); };
   target.addEventListener('pointerleave', reset);
   target.addEventListener('pointerup', reset);
-  dialog.showModal();
+  showDialog();
 }
 
 function openOdds() {
@@ -565,7 +906,7 @@ function openOdds() {
     <li>每个随机位的等级概率为经典 60%、稀有 25%、究极 10%、黑金 4%、勇士 1%。</li>
     <li>第一盒第 01 包是新手体验包，含 3 张经典、1 张稀有和 1 张黑金。</li>
     <li>卡包内容在新盒上架时确定。付过的卡包可以回来继续拆。</li></ul>`;
-  dialog.showModal();
+  showDialog();
 }
 
 function arenaGeometry(field) {
@@ -601,11 +942,28 @@ function canStrike() {
 
 function attachArena() {
   const field = main.querySelector('.arena-field');
+  const aim = { x: .86, y: 0 };
   let drag;
-  const keyboard = { x: .86, y: 0 };
   const point = event => {
     const { rect, cx, cy, r } = arenaGeometry(field);
     return { x: (event.clientX - rect.left - cx) / r, y: (event.clientY - rect.top - cy) / r };
+  };
+  const setAim = (x, y) => {
+    aim.x = Math.max(-1.4, Math.min(1.4, x));
+    aim.y = Math.max(-1.4, Math.min(1.4, y));
+    drawAim(field, aim);
+  };
+  const strikeAtAim = () => {
+    if (!canStrike()) return;
+    armSound();
+    const reach = Math.hypot(aim.x, aim.y) || 1;
+    strike({ ...aim, dx: -aim.x / reach * .92, dy: -aim.y / reach * .92 });
+  };
+  arenaController = {
+    nudge(dx, dy) { if (canStrike()) setAim(aim.x + dx, aim.y + dy); },
+    drift(dx, dy) { if (canStrike()) setAim(aim.x + dx, aim.y + dy); },
+    strike: strikeAtAim,
+    recenter() { if (canStrike()) setAim(.86, 0); },
   };
   field.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || !canStrike()) return;
@@ -635,18 +993,18 @@ function attachArena() {
   });
   field.addEventListener('keydown', event => {
     if (!canStrike()) return;
-    const axis = { ArrowLeft: ['x', -.15], ArrowRight: ['x', .15], ArrowUp: ['y', -.15], ArrowDown: ['y', .15] }[event.key];
-    if (axis) {
+    const step = {
+      ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, -.15], ArrowDown: [0, .15],
+    }[event.key];
+    if (step) {
       event.preventDefault();
-      keyboard[axis[0]] = Math.max(-1.4, Math.min(1.4, keyboard[axis[0]] + axis[1]));
-      drawAim(field, keyboard);
+      setAim(aim.x + step[0], aim.y + step[1]);
     } else if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
-      armSound();
-      const r = Math.hypot(keyboard.x, keyboard.y) || 1;
-      strike({ ...keyboard, dx: -keyboard.x / r * .92, dy: -keyboard.y / r * .92 });
+      strikeAtAim();
     }
   });
+  if (padReady()) setAim(aim.x, aim.y);
 }
 
 async function strike(shot, byCpu = false) {
@@ -692,6 +1050,7 @@ async function strike(shot, byCpu = false) {
     await wait(308);
     if (!field.isConnected) return;
     playSound('hit');
+    if (padReady()) gamepad.rumble(outcome.flip ? 1 : .4, 140);
     const impact = document.createElement('img');
     impact.src = impactEffect;
     impact.alt = '';
@@ -794,7 +1153,7 @@ async function act(name, button) {
         .find(item => item.world === state.albumWorld);
       if (group?.missing.length) {
         dialog.innerHTML = missingCardDetail(group);
-        dialog.showModal();
+        showDialog();
       }
       break;
     }
@@ -839,6 +1198,16 @@ async function act(name, button) {
     case 'demo':
       armSound();
       await strike({ x: .86, y: 0, dx: -.93, dy: 0 });
+      break;
+    case 'gamepad':
+      padOn = !padOn;
+      syncPad();
+      if (padOn) {
+        gamepad.refresh();
+        feedback(padConnected ? '手柄模式已开启' : '手柄模式已开启，按一下手柄上的任意键唤醒。');
+      } else {
+        feedback('手柄模式已关闭');
+      }
       break;
   }
 }

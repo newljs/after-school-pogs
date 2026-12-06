@@ -292,7 +292,7 @@ export function arenaView({ save, media, mode, selected, getCard, practice, mess
     <div class="panel arena-header"><b>${isPractice ? '借卡练手' : `第 ${round + 1} / 3 轮 · ${isPlayer ? '轮到你拍' : '轮到电脑拍'}`}</b>
       <span>${isPractice ? '练习用卡会自动摆回' : `你赢 ${match.records.filter(x => x.isPlayer && x.flipped).length} 张 · 对手赢 ${match.records.filter(x => !x.isPlayer && x.flipped).length} 张`}</span>
     </div>
-    <div class="arena-field" tabindex="0" aria-label="拍卡区域。用方向键移动落点，按空格出手。">
+    <div class="arena-field" tabindex="0" aria-label="拍卡区域。用方向键或左摇杆移动落点，按空格或 A 键出手。">
       <div class="arena-info"><span id="arena-feedback" aria-live="polite">${message || (isPlayer ? `目标卡 · ${target.name}` : `电脑正瞄准你的 ${target.name}`)}</span></div>
       <div class="arena-target ${showBack ? 'turned' : ''}" data-target="${target.id}">${image(showBack ? media.back : target.src, target.name)}</div>
       ${isPractice && !showBack ? '<i class="ring-hint" aria-hidden="true"></i>' : ''}

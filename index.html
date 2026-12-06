@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#131c22">
   <meta name="description" content="在放学后的圆卡摊挑一包卡，亲手撕开、收进卡册，再去水泥地上拍一局。">
   <title>放学后圆卡摊</title>
-  <link rel="stylesheet" href="game.css?v=album-worlds-2">
+  <link rel="stylesheet" href="game.css?v=gamepad-1">
 </head>
 <body>
   <header class="masthead">
@@ -22,6 +22,14 @@
       </nav>
       <div class="masthead-tools">
         <span class="balance"><i class="coin" aria-hidden="true"></i><span id="coins">—</span><small>零花钱</small></span>
+        <button class="tool-button gamepad-button text-button" data-action="gamepad" aria-label="切换手柄模式" aria-pressed="true" title="手柄模式">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7.4 8h9.2a5 5 0 0 1 4.9 4l.6 3.1a3.2 3.2 0 0 1-5.6 2.7L15 16H9l-1.5 1.8a3.2 3.2 0 0 1-5.6-2.7l.6-3.1a5 5 0 0 1 4.9-4Z"/>
+            <path d="M7.2 11.6v3M5.7 13.1h3"/>
+            <circle cx="16" cy="12.1" r=".95" fill="currentColor" stroke="none"/>
+            <circle cx="17.9" cy="13.9" r=".95" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
         <button class="tool-button sound-button text-button" data-action="sound" aria-label="切换声音" title="切换声音"><span aria-hidden="true">♪</span></button>
         <button class="tool-button fullscreen-button text-button" type="button" data-action="fullscreen" aria-label="进入全屏" title="进入全屏">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -44,6 +52,10 @@
     <span>放学后圆卡摊</span>
     <span>游戏零花钱 <i aria-hidden="true"></i> 本机存档</span>
   </footer>
+  <div class="pad-hud" id="pad-hud" hidden>
+    <span class="pad-status"><i class="pad-light" aria-hidden="true"></i><b id="pad-name">手柄</b></span>
+    <span class="pad-hints" id="pad-hints" aria-live="polite"></span>
+  </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <dialog id="detail" class="dialog" aria-labelledby="dialog-title"></dialog>
   <script>
@@ -57,7 +69,7 @@
     const loadingTimer = setTimeout(() => showRetry('加载时间较长，可以再等一会儿或重新打开。'), 12000);
   </script>
   <script type="module">
-    import('./game.mjs?v=album-worlds-2')
+    import('./game.mjs?v=gamepad-1')
       .then(game => game.ready)
       .catch(error => {
         showRetry('游戏加载失败，请重新打开。');
