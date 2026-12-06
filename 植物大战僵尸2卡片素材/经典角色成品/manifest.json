@@ -1,0 +1,34 @@
+{
+  "width": 640,
+  "height": 640,
+  "back": "common-back.png",
+  "cards": [
+    {
+      "id": "peashooter",
+      "name": "豌豆射手",
+      "tier": "经典",
+      "stars": 1,
+      "attack": 57000,
+      "defense": 43000,
+      "face": "peashooter.png"
+    },
+    {
+      "id": "sunflower",
+      "name": "向日葵",
+      "tier": "经典",
+      "stars": 1,
+      "attack": 35000,
+      "defense": 65000,
+      "face": "sunflower.png"
+    },
+    {
+      "id": "wall-nut",
+      "name": "坚果",
+      "tier": "稀有",
+      "stars": 2,
+      "attack": 35000,
+      "defense": 81000,
+      "face": "wall-nut.png"
+    }
+  ]
+}

@@ -1,0 +1,453 @@
+{
+  "theme": "微光花园",
+  "cards": [
+    {
+      "id": "classic-sprout-knight",
+      "tier": "经典",
+      "name": "橡果骑士",
+      "file": "cards/classic-sprout-knight.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "classic-bell-keeper",
+      "tier": "经典",
+      "name": "风铃守林员",
+      "file": "cards/classic-bell-keeper.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "classic-clay-mite",
+      "tier": "经典",
+      "name": "泥团工匠",
+      "file": "cards/classic-clay-mite.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "classic-thistle-tailor",
+      "tier": "经典",
+      "name": "蓟团裁缝",
+      "file": "cards/classic-thistle-tailor.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "rare-lantern-newt",
+      "tier": "稀有",
+      "name": "灯尾蝾螈",
+      "file": "cards/rare-lantern-newt.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "rare-moss-skipper",
+      "tier": "稀有",
+      "name": "青苔滑翔员",
+      "file": "cards/rare-moss-skipper.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "rare-lotus-ferryman",
+      "tier": "稀有",
+      "name": "莲叶船夫",
+      "file": "cards/rare-lotus-ferryman.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "rare-fern-hedgehog",
+      "tier": "稀有",
+      "name": "蕨衣刺猬",
+      "file": "cards/rare-fern-hedgehog.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "special-orchid-illusionist",
+      "tier": "特级",
+      "name": "兰瓣幻术师",
+      "file": "cards/special-orchid-illusionist.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "special-thunder-snail",
+      "tier": "特级",
+      "name": "雷纹蜗牛",
+      "file": "cards/special-thunder-snail.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "special-cactus-drummer",
+      "tier": "特级",
+      "name": "刺球鼓手",
+      "file": "cards/special-cactus-drummer.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "special-honey-golem",
+      "tier": "特级",
+      "name": "蜜琥珀精灵",
+      "file": "cards/special-honey-golem.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "ultimate-vine-stag",
+      "tier": "究极",
+      "name": "藤角鹿",
+      "file": "cards/ultimate-vine-stag.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "ultimate-comet-moth",
+      "tier": "究极",
+      "name": "彗羽蛾",
+      "file": "cards/ultimate-comet-moth.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "ultimate-quartz-badger",
+      "tier": "究极",
+      "name": "辉晶鼬",
+      "file": "cards/ultimate-quartz-badger.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "ultimate-root-tortoise",
+      "tier": "究极",
+      "name": "盘根陆龟",
+      "file": "cards/ultimate-root-tortoise.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "platinum-ice-peony",
+      "tier": "白金",
+      "name": "霜瓣牡丹",
+      "file": "cards/platinum-ice-peony.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "platinum-moon-shepherd",
+      "tier": "白金",
+      "name": "月露牧羊人",
+      "file": "cards/platinum-moon-shepherd.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "platinum-snow-kingfisher",
+      "tier": "白金",
+      "name": "雾羽翠鸟",
+      "file": "cards/platinum-snow-kingfisher.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "platinum-seed-astronomer",
+      "tier": "白金",
+      "name": "月种观星师",
+      "file": "cards/platinum-seed-astronomer.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "black-gold-sun-tail",
+      "tier": "黑金",
+      "name": "曜尾狮",
+      "file": "cards/black-gold-sun-tail.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "black-gold-obsidian-wasp",
+      "tier": "黑金",
+      "name": "曜石蜂",
+      "file": "cards/black-gold-obsidian-wasp.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "black-gold-root-dragon",
+      "tier": "黑金",
+      "name": "焰根游龙",
+      "file": "cards/black-gold-root-dragon.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1
+    },
+    {
+      "id": "champion-canopy-whale",
+      "tier": "勇士大卡",
+      "name": "树冠鲸",
+      "file": "cards/champion-canopy-whale.png",
+      "size": [
+        640,
+        640
+      ],
+      "displayScale": 1.28
+    }
+  ],
+  "assets": [
+    {
+      "id": "card-back",
+      "name": "通用卡背",
+      "type": "卡背",
+      "file": "cards/card-back.png",
+      "size": [
+        640,
+        640
+      ]
+    },
+    {
+      "id": "box-closed",
+      "name": "封盒",
+      "type": "包装",
+      "file": "packaging/box-closed.png",
+      "size": [
+        1254,
+        1254
+      ]
+    },
+    {
+      "id": "box-open",
+      "name": "开盒",
+      "type": "包装",
+      "file": "packaging/box-open.png",
+      "size": [
+        1312,
+        1199
+      ]
+    },
+    {
+      "id": "pack-front",
+      "name": "未拆卡袋正面",
+      "type": "包装",
+      "file": "packaging/pack-front.png",
+      "size": [
+        720,
+        960
+      ]
+    },
+    {
+      "id": "pack-back",
+      "name": "未拆卡袋背面",
+      "type": "包装",
+      "file": "packaging/pack-back.png",
+      "size": [
+        720,
+        960
+      ]
+    },
+    {
+      "id": "pack-torn",
+      "name": "撕开卡袋",
+      "type": "包装",
+      "file": "packaging/pack-torn.png",
+      "size": [
+        720,
+        960
+      ]
+    },
+    {
+      "id": "album-open",
+      "name": "空白卡册",
+      "type": "场景",
+      "file": "scenes/album-open.png",
+      "size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "id": "shop-table",
+      "name": "小卖部桌面",
+      "type": "场景",
+      "file": "scenes/shop-table.jpg",
+      "size": [
+        1122,
+        1402
+      ]
+    },
+    {
+      "id": "arena-concrete",
+      "name": "水泥拍卡场",
+      "type": "场景",
+      "file": "scenes/arena-concrete.jpg",
+      "size": [
+        1122,
+        1402
+      ]
+    },
+    {
+      "id": "fx-silver-edge",
+      "name": "银箔圆环",
+      "type": "特效",
+      "file": "effects/fx-silver-edge.png",
+      "size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "id": "fx-violet-foil",
+      "name": "紫色镭射",
+      "type": "特效",
+      "file": "effects/fx-violet-foil.png",
+      "size": [
+        1265,
+        1243
+      ]
+    },
+    {
+      "id": "fx-aqua-burst",
+      "name": "青绿双环",
+      "type": "特效",
+      "file": "effects/fx-aqua-burst.png",
+      "size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "id": "fx-platinum-prism",
+      "name": "白金棱光",
+      "type": "特效",
+      "file": "effects/fx-platinum-prism.png",
+      "size": [
+        1254,
+        1254
+      ]
+    },
+    {
+      "id": "fx-gold-shockwave",
+      "name": "黑金冲击波",
+      "type": "特效",
+      "file": "effects/fx-gold-shockwave.png",
+      "size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "id": "fx-pack-tear",
+      "name": "封口暖光",
+      "type": "特效",
+      "file": "effects/fx-pack-tear.png",
+      "size": [
+        2172,
+        724
+      ]
+    },
+    {
+      "id": "fx-champion-ribbon",
+      "name": "勇士彩箔轨迹",
+      "type": "特效",
+      "file": "effects/fx-champion-ribbon.png",
+      "size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "id": "fx-chalk-impact",
+      "name": "拍卡粉笔尘圈",
+      "type": "特效",
+      "file": "effects/fx-chalk-impact.png",
+      "size": [
+        1536,
+        1024
+      ]
+    }
+  ],
+  "commonBack": "card-back",
+  "packTearEffect": "fx-pack-tear",
+  "revealEffects": {
+    "经典": null,
+    "稀有": "fx-silver-edge",
+    "特级": "fx-violet-foil",
+    "究极": "fx-aqua-burst",
+    "白金": "fx-platinum-prism",
+    "黑金": "fx-gold-shockwave",
+    "勇士大卡": "fx-champion-ribbon"
+  },
+  "arenaImpactEffect": "fx-chalk-impact"
+}
