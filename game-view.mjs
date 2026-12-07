@@ -1,4 +1,4 @@
-import { BOX_SIZE, PACK_SIZE } from './game-state.mjs?v=one-screen-4';
+import { BOX_SIZE, PACK_SIZE, STARTER_CARDS, STRIKE_TIMING, wagerCopies } from './game-state.mjs?v=arena-all-cards-1';
 
 const effectsRoot = './美术素材/effects/';
 export const tearEffect = effectsRoot + 'fx-pack-tear.png';
@@ -86,7 +86,7 @@ export function shopView({ save, cards, media, page, selected, getCard }) {
         <section class="panel side-card">
           <div class="side-title"><h2>水泥拍卡场</h2></div>
           ${pitchIllustration(media, getCard('table-07').src)}
-          <p class="side-caption">借卡练习，或用重复小卡比一局。</p>
+          <p class="side-caption">借卡练习，或挑三张已收集的卡比一局。</p>
           ${action('去拍卡', 'data-nav="arena"', 'secondary')}
         </section>
       </aside>
@@ -101,8 +101,11 @@ function packCard(item, slot, pack, media, deal) {
       data-reveal="${slot}" style="--r:${color};--fall:${slot * 65}ms"
       aria-label="${shown ? item.name : `翻开第 ${slot + 1} 张卡`}">
     <span class="aura"></span>
-    <span class="disc-visual">${image(media.back, '', 'disc-face disc-back')}${image(item.src, '', 'disc-face disc-front')}<span class="disc-glare"></span></span>
-    ${effect ? image(effect, '', 'reveal-fx') : ''}
+    <span class="disc-wrap" aria-hidden="true">
+      ${effect ? '<span class="reveal-wave"></span>' : ''}
+      <span class="disc-visual">${image(media.back, '', 'disc-face disc-back')}${image(item.src, '', 'disc-face disc-front')}<span class="foil-surface disc-foil"></span></span>
+      ${effect ? image(effect, '', 'reveal-fx') : ''}
+    </span>
     <span class="reveal-text"><span class="reveal-name">${shown ? item.name : ''}</span>
       <small>${shown ? `${item.tier} · ${count === 1 ? '首次收集' : `第 ${count} 张`}` : '<span class="hidden-default">点击翻开</span><span class="hidden-hint">发现箔光</span>'}</small>
     </span>
@@ -132,14 +135,15 @@ export function packView({ save, media, getCard, deal }) {
     </div>`;
 }
 
-function albumCard(card, count, extra = '') {
-  const color = tierStyles[card.tier].color;
-  return `<button class="album-card ${count ? '' : 'locked'} ${extra.includes('aria-pressed="true"') ? 'picked' : ''}" style="--r:${color}"
-    ${extra || `data-detail="${card.id}"`} ${count ? '' : 'disabled'}>
+function albumCard(card, count, { attrs = `data-detail="${card.id}"`, picked = false,
+  subtitle = `${card.tier}${count ? '' : ' · 未收集'}` } = {}) {
+  const { color, name } = tierStyles[card.tier];
+  return `<button class="album-card tier-${name} ${count ? '' : 'locked'} ${picked ? 'picked' : ''}" style="--r:${color}"
+    ${attrs} ${count ? '' : 'disabled'}>
     ${count ? `<span class="qty">×${count}</span>` : ''}
-    <span class="card-thumb"><img src="${card.src}" alt="" loading="lazy" decoding="async" draggable="false"></span>
+    <span class="card-thumb"><img src="${card.src}" alt="" loading="lazy" decoding="async" draggable="false">${count ? '<span class="foil-surface" aria-hidden="true"></span>' : ''}</span>
     <b title="${card.name}">${card.name}</b>
-    <small>${card.tier}${count ? '' : ' · 未收集'}</small>
+    <small>${subtitle}</small>
   </button>`;
 }
 
@@ -226,15 +230,59 @@ export function albumView({ save, cards, groups, current, faction, tier, status,
       : '<div class="panel"><p class="empty" role="status">没有符合条件的圆卡。</p></div>'}`;
 }
 
-export function missingCardDetail(group) {
+export function missingCardDetail(group, page, pageSize) {
+  const visible = group.missing.slice(page * pageSize, (page + 1) * pageSize);
   return `<div class="dialog-head">
       <div><h2 id="dialog-title">${group.world}缺卡名单</h2><p>已收集 ${group.collected} / ${group.total} 种 · 缺 ${group.missing.length} 种</p></div>
       <button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button>
     </div>
-    <ul class="missing-card-names">${group.missing.map(card => `<li><b>${card.name}</b><span>${card.tier}</span></li>`).join('')}</ul>`;
+    <ul class="missing-card-names">${visible.map(card => `<li><b>${card.name}</b><span>${card.tier}</span></li>`).join('')}</ul>
+    ${cardPager(page, Math.ceil(group.missing.length / pageSize), 'missing')}`;
 }
 
-export function arenaView({ save, media, mode, selected, getCard, practice, message, page, pageSize, available }) {
+function strikeMeter(isPlayer, showBack) {
+  const percent = value => (value * 100).toFixed(1) + '%';
+  const zones = [
+    '--good-start:' + percent(STRIKE_TIMING.goodStart),
+    '--perfect-start:' + percent(STRIKE_TIMING.perfectStart),
+    '--perfect-end:' + percent(STRIKE_TIMING.perfectEnd),
+    '--good-end:' + percent(STRIKE_TIMING.goodEnd),
+  ].join(';');
+  return `<section class="panel strike-meter" data-phase="${isPlayer ? 'idle' : 'waiting'}" style="${zones}" aria-label="拍卡蓄力条">
+    <div class="timing-meter-body">
+      <div class="timing-meter-title"><b>蓄力时机</b><span class="timing-feedback" aria-live="polite">${isPlayer ? '瞄准后开始' : '轮到电脑'}</span></div>
+      <div class="timing-scale" aria-hidden="true">
+        <div class="timing-track"><span class="timing-sweet"></span><i class="timing-needle"></i></div>
+        <div class="timing-labels"><span>偏轻</span><span>最佳区</span><span>过猛</span></div>
+      </div>
+    </div>
+    ${action(isPlayer ? '开始蓄力' : '电脑回合', `data-action="charge-strike" ${!isPlayer || showBack ? 'disabled' : ''}`)}
+  </section>`;
+}
+
+function arenaLineup(cards, { editing = false } = {}) {
+  return `<ol class="arena-lineup" aria-label="${editing ? '已选出战卡' : '本局三张出战卡'}">
+    ${cards.map(({ card, label, status }, index) => {
+      if (!card) return `<li class="lineup-slot empty-slot"><span>第 ${index + 1} 张待选</span></li>`;
+      const face = `${image(card.src)}<span><b title="${card.name}">${card.name}</b><small>${label}</small></span>`;
+      return `<li class="lineup-slot ${status || ''}">${editing
+        ? `<button class="lineup-entry" data-action="remove-wager" data-wager-slot="${index}" aria-label="移除第 ${index + 1} 张出战卡 ${card.name}">${face}<i aria-hidden="true">×</i></button>`
+        : `<div class="lineup-entry">${face}</div>`}</li>`;
+    }).join('')}
+  </ol>`;
+}
+
+function matchLineup(match, getCard) {
+  const defenses = match.records.filter(record => !record.isPlayer);
+  return arenaLineup(match.player.map((id, round) => {
+    const defense = defenses[round];
+    const status = defense ? (defense.flipped ? 'lost' : 'kept') : round === Math.floor(match.turn / 2) ? 'current' : '';
+    const label = { lost: '对手赢走', kept: '已保留', current: '本轮出战' }[status] ?? '待出战';
+    return { card: getCard(id), label, status };
+  }));
+}
+
+export function arenaView({ save, media, mode, selected, getCard, practice, message, page, pageSize, owned }) {
   const title = (text, description, right = '') => heading(text, description, right);
   const menu = '<button class="small-link text-button" data-action="arena-menu">场地选择</button>';
   if (mode === 'menu') {
@@ -243,27 +291,39 @@ export function arenaView({ save, media, mode, selected, getCard, practice, mess
       <div class="arena-choices">
         <section class="panel arena-choice">
           ${pitchIllustration(media, getCard('table-07').src)}<h2>练习场</h2>
-          <p>用借来的卡练手。瞄准边缘，往后拖，再松手。</p>
+          <p>用借来的卡练手。瞄准边缘，在金色区锁定力度。</p>
           ${action('借卡练习', 'data-action="practice"')}
         </section>
         <section class="panel arena-choice">
           ${pitchIllustration(media, getCard('small-rare-01').src)}<h2>赢卡场</h2>
-          <p>用 3 张重复小卡与电脑轮流拍。完成一局自动获得 1 枚零花钱。</p>
-          ${action(resume ? '继续本局' : '挑卡开局', `data-action="${resume ? 'resume-match' : 'choose'}"`, 'secondary')}
+          <p>带 3 张已收集的圆卡与电脑轮流拍。被对手拍翻的卡会输给对手。</p>
+          <div class="controls-group">
+            ${action(resume ? '继续本局' : '挑卡开局', `data-action="${resume ? 'resume-match' : 'choose'}"`, 'secondary')}
+            ${!resume && save.match ? '<button class="small-link text-button" data-action="resume-match">查看上局结果</button>' : ''}
+          </div>
         </section>
       </div>`;
   }
   if (mode === 'choose') {
-    return title('挑选拍卡', '选择 3 张重复小卡。卡册中的第一张会保留。', menu) + `
+    const copies = owned.reduce((total, card) => total + wagerCopies(save, card), 0);
+    const lineup = Array.from({ length: 3 }, (_, index) => ({
+      card: selected[index] && getCard(selected[index]), label: `第 ${index + 1} 张`,
+    }));
+    return title('挑选拍卡', '任选 3 张已持有的圆卡。被对手拍翻才扣掉一张。', menu) + `
       <section class="panel choose-panel">
-        <b>已选 ${selected.length} / 3</b>
-        ${available.length ? `<div class="album-grid">${available.slice(page * pageSize, (page + 1) * pageSize).map(card => {
-          const count = save.owned[card.id] - 1;
+        <div class="wager-summary"><b>已选 ${selected.length} / 3</b><span>持有 ${owned.length} 种 · 可出战 ${copies} 张</span></div>
+        ${arenaLineup(lineup, { editing: true })}
+        ${owned.length ? `<div class="album-grid" aria-label="所有已持有圆卡">${owned.slice(page * pageSize, (page + 1) * pageSize).map(card => {
+          const count = wagerCopies(save, card);
           const used = selected.filter(id => id === card.id).length;
-          return albumCard(card, count, `data-wager="${card.id}" aria-pressed="${used > 0}" aria-label="${card.name}，可用 ${count} 张，已选 ${used} 张"`);
+          return albumCard(card, count, {
+            picked: used > 0,
+            subtitle: used ? `已选 ${used} / ${count}` : card.displayScale > 1 ? '勇士大卡' : card.tier,
+            attrs: `data-wager="${card.id}" aria-pressed="${used > 0}" aria-label="${card.name}，持有 ${count} 张，已选 ${used} 张"`,
+          });
         }).join('')}</div>` : ''}
-        ${cardPager(page, Math.ceil(available.length / pageSize), 'wager')}
-        ${available.reduce((count, card) => count + save.owned[card.id] - 1, 0) < 3 ? '<p class="side-caption">重复小卡还不够，可以先借卡练习。</p>' : ''}
+        ${cardPager(page, Math.ceil(owned.length / pageSize), 'wager')}
+        ${copies < 3 ? '<p class="side-caption">持有 3 张圆卡就能开局，也可以先借卡练习。</p>' : ''}
         <div class="controls-group">
           ${action('开局拍卡', `data-action="start-match" ${selected.length === 3 ? '' : 'disabled'}`)}
           ${action('清空选择', 'data-action="clear-wager"', 'secondary')}
@@ -279,6 +339,7 @@ export function arenaView({ save, media, mode, selected, getCard, practice, mess
       <section class="panel result-box">
         <h2>赢 ${wins.length} 张 · 输 ${losses.length} 张</h2>
         <p>获得 1 枚零花钱</p>
+        ${matchLineup(match, getCard)}
         <ul class="result-items">${match.records.map(record => `<li>${record.isPlayer ? '你' : '电脑'}${record.flipped ? '拍翻' : '没拍翻'}「${getCard(record.target).name}」</li>`).join('')}</ul>
         <div class="controls-group">${action('回小卖部', 'data-nav="shop"')}${action('翻卡册', 'data-nav="album"', 'secondary')}${action('再来一局', 'data-action="choose"', 'secondary')}</div>
       </section>`;
@@ -287,28 +348,35 @@ export function arenaView({ save, media, mode, selected, getCard, practice, mess
   const isPlayer = isPractice || match.turn % 2 === 0;
   const round = isPractice ? 0 : Math.floor(match.turn / 2);
   const target = getCard(isPractice ? practice.card : (isPlayer ? match.enemy : match.player)[round]);
+  const attacker = getCard(isPractice ? STARTER_CARDS[0] : (isPlayer ? match.player : match.enemy)[round]);
   const showBack = isPractice && practice.turned;
-  return title(isPractice ? '练习场' : '赢卡场', '按住想砸的位置，往后拖，再松手。', menu) + `
+  return title(isPractice ? '练习场' : '赢卡场', '瞄准边缘，等指针走进金色区，再锁定力度出手。', menu) + `
     <div class="panel arena-header"><b>${isPractice ? '借卡练手' : `第 ${round + 1} / 3 轮 · ${isPlayer ? '轮到你拍' : '轮到电脑拍'}`}</b>
       <span>${isPractice ? '练习用卡会自动摆回' : `你赢 ${match.records.filter(x => x.isPlayer && x.flipped).length} 张 · 对手赢 ${match.records.filter(x => !x.isPlayer && x.flipped).length} 张`}</span>
+      ${isPractice ? '' : matchLineup(match, getCard)}
     </div>
-    <div class="arena-field" tabindex="0" aria-label="拍卡区域。用方向键或左摇杆移动落点，按空格或 A 键出手。">
+    ${strikeMeter(isPlayer, showBack)}
+    <div class="arena-field" tabindex="0" aria-label="拍卡区域。用手持圆卡的前沿对准目标卡边缘。点击落点或拖动决定来向。方向键或左摇杆瞄准，空格键或手柄 A 键开始蓄力，再按一次锁定力度。">
       <div class="arena-info"><span id="arena-feedback" aria-live="polite">${message || (isPlayer ? `目标卡 · ${target.name}` : `电脑正瞄准你的 ${target.name}`)}</span></div>
       <div class="arena-target ${showBack ? 'turned' : ''}" data-target="${target.id}">${image(showBack ? media.back : target.src, target.name)}</div>
-      ${isPractice && !showBack ? '<i class="ring-hint" aria-hidden="true"></i>' : ''}
-      <div class="arena-aim" hidden aria-hidden="true"></div><div class="arena-line" hidden aria-hidden="true"></div>
-      <div class="force-guide">力度 <i aria-hidden="true"></i></div>
+      <div class="arena-grip" data-attacker="${attacker.id}" data-side="${isPlayer ? 'player' : 'cpu'}" ${!isPlayer || showBack ? 'hidden' : ''} aria-hidden="true">
+        <div class="arena-grip-motion"><div class="arena-grip-pose">
+          ${image(attacker.src, '', 'arena-held-card')}
+          ${image(effectsRoot + 'arena-holding-hand.webp', '', 'arena-grip-hand')}
+        </div></div>
+      </div>
     </div>
     <div class="scene-controls">
-      <p>${isPractice ? '亮点标出了适合练习的落点。' : '卡片停稳后，以正反面结算。'}</p>
+      <p>${isPractice ? '用手里圆卡的前沿瞄准，点场地开始蓄力，再点一次出手。' : '卡片停稳后，以正反面结算。'}</p>
       ${isPractice ? `<div class="controls-group">${action('示范一拍', 'data-action="demo"', 'secondary')}${action('重新摆卡', 'data-action="reset-practice"', 'secondary')}</div>` : ''}
     </div>`;
 }
 
 export function cardDetail(card, count) {
+  const { color, name } = tierStyles[card.tier];
   return `<div class="dialog-head"><div><h2 id="dialog-title">${card.name}</h2><p>${card.tier}${card.displayScale > 1 ? '大卡' : ''} · 已有 ${count} 张</p></div>
       <button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button></div>
-    <div class="tilt-card"><div class="tilt-art">${image(card.src, card.name)}</div></div>
+    <div class="tilt-card tier-${name}" style="--r:${color}"><div class="tilt-art">${image(card.src, card.name)}<span class="foil-surface" aria-hidden="true"></span></div></div>
     <div class="stats"><div><small>星级</small><b>${card.stars} 星</b></div><div><small>攻击力</small><b>${card.attack}</b></div><div><small>防御力</small><b>${card.defense}</b></div></div>
     <div class="scene-controls"><p>拖动卡面，看看箔纹的反光。</p>${action('看卡背', 'data-action="detail-flip"', 'secondary')}</div>`;
 }

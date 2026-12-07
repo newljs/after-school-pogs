@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#131c22">
   <meta name="description" content="在放学后的圆卡摊挑一包卡，亲手撕开、收进卡册，再去水泥地上拍一局。">
   <title>放学后圆卡摊</title>
-  <link rel="stylesheet" href="game.css?v=gamepad-1">
+  <link rel="stylesheet" href="game.css?v=arena-lineup-1">
 </head>
 <body>
   <header class="masthead">
@@ -69,7 +69,7 @@
     const loadingTimer = setTimeout(() => showRetry('加载时间较长，可以再等一会儿或重新打开。'), 12000);
   </script>
   <script type="module">
-    import('./game.mjs?v=gamepad-1')
+    import('./game.mjs?v=arena-all-cards-1')
       .then(game => game.ready)
       .catch(error => {
         showRetry('游戏加载失败，请重新打开。');

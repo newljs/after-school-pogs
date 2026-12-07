@@ -128,39 +128,69 @@ export function collectPack(save) {
   return true;
 }
 
-export function spareCards(save, cards) {
-  return cards.filter(card => card.displayScale <= 1).flatMap(card =>
-    Array.from({ length: Math.max(0, (save.owned[card.id] ?? 0) - 1) }, () => card.id));
+export function wagerCopies(save, card) {
+  return Math.max(0, save.owned[card.id] ?? 0);
 }
 
 export function startMatch(save, player, cards, random = Math.random) {
   if (save.match?.turn < 6 || player.length !== 3) return false;
-  const spare = spareCards(save, cards);
+  const remaining = new Map(cards.map(card => [card.id, wagerCopies(save, card)]));
   for (const id of player) {
-    const at = spare.indexOf(id);
-    if (at === -1) return false;
-    spare.splice(at, 1);
+    const count = remaining.get(id) ?? 0;
+    if (count < 1) return false;
+    remaining.set(id, count - 1);
   }
   const small = cards.filter(card => card.displayScale <= 1);
-  const enemy = Array.from({ length: 3 }, () => pick(small, random).id);
+  const pool = small.length ? small : cards;
+  const enemy = Array.from({ length: 3 }, () => pick(pool, random).id);
   save.match = { player: [...player], enemy, turn: 0, records: [] };
   return true;
 }
 
-export function evaluateStrike({ x, y, dx, dy }, attackerTier, targetTier) {
+export const STRIKE_TIMING = {
+  sweepMs: 1500,
+  goodStart: .44,
+  perfectStart: .575,
+  perfectEnd: .675,
+  goodEnd: .80,
+};
+
+export function chargePosition(elapsedMs) {
+  const travel = (Math.max(0, elapsedMs) / STRIKE_TIMING.sweepMs) % 2;
+  return travel <= 1 ? travel : 2 - travel;
+}
+
+export function chargeBand(position) {
+  const { goodStart, perfectStart, perfectEnd, goodEnd } = STRIKE_TIMING;
+  if (position < goodStart) return 'weak';
+  if (position > goodEnd) return 'over';
+  if (position >= perfectStart && position <= perfectEnd) return 'perfect';
+  return 'good';
+}
+
+export function timedShot({ x, y, dx = -x, dy = -y }, timing) {
+  const length = Math.hypot(dx, dy) || 1;
+  const force = .28 + timing * 1.14;
+  return { x, y, dx: dx / length * force, dy: dy / length * force, timing };
+}
+
+export function evaluateStrike({ x, y, dx, dy, timing }, attackerTier, targetTier) {
   const radius = Math.hypot(x, y);
-  const force = Math.hypot(dx, dy);
   if (radius > 1.20) return { flip: false, hit: false, label: '拍偏了，试试卡片边缘' };
-  if (force < 0.31) return { flip: false, hit: true, label: '力度太轻，再往后拉一点' };
   if (radius < 0.52) return { flip: false, hit: true, label: '拍在正中间了，往外挪一点' };
-  if (force > 2.25) return { flip: false, hit: true, label: '用力过猛，卡片滑开了' };
-  const inward = -(x * dx + y * dy) / (radius * force);
-  const score = 1 - Math.abs(radius - 0.86) * 0.85 - Math.abs(force - 0.94) * 0.22 - (1 - inward) * 0.27;
+  const band = chargeBand(timing);
+  if (band === 'weak') return { flip: false, hit: true, label: '蓄力偏轻，等指针再往金区走一点' };
+  if (band === 'over') return { flip: false, hit: true, label: '蓄力过猛，卡片滑开了' };
+  const inward = -(x * dx + y * dy) / (radius * (Math.hypot(dx, dy) || 1));
+  const penalty = band === 'perfect' ? 0 : .17 + Math.abs(timing - .625) * .23;
+  const score = 1 - Math.abs(radius - .86) * .92 - (1 - inward) * .28 - penalty;
   const attackerRank = tierRanks.get(attackerTier);
   const targetRank = tierRanks.get(targetTier);
   const advantage = attackerRank > targetRank ? Math.min(0.018, (attackerRank - targetRank) * 0.006) : 0;
-  const flip = radius <= 1.10 && score + advantage >= 0.70;
-  return { flip, hit: true, label: flip ? '漂亮，拍翻了！' : '擦到了，再试试朝卡心出手' };
+  const flip = radius <= 1.10 && score + advantage >= .74;
+  const label = flip ? (band === 'perfect' ? '完美时机，拍翻了！' : '漂亮，拍翻了！')
+    : band === 'good' && inward > .65 ? '擦到了，试试在金色区锁定力度' : '擦到了，再试试朝卡心出手';
+  return { flip, hit: true, label };
 }
 
 export function recordStrike(save, expectedTurn, flipped) {
@@ -175,7 +205,7 @@ export function recordStrike(save, expectedTurn, flipped) {
       save.won += 1;
     } else {
       const count = save.owned[target] ?? 0;
-      if (count <= 1) return false;
+      if (count < 1) return false;
       save.owned[target] = count - 1;
       save.lost += 1;
     }

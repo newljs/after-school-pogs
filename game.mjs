@@ -1,8 +1,10 @@
 import {
-  BOX_SIZE, PACK_SIZE, SAVE_KEY, STARTER_CARDS, buyPack, collectPack, evaluateStrike,
-  newGame, parseSave, recordStrike, refreshDailyBox, refreshPool, revealCard, shopDay, spareCards, startMatch, tearPack,
-} from './game-state.mjs?v=one-screen-4';
-import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=gamepad-1';
+  BOX_SIZE, PACK_SIZE, SAVE_KEY, STRIKE_TIMING, buyPack, chargeBand, chargePosition, collectPack, evaluateStrike,
+  newGame, parseSave, recordStrike, refreshDailyBox, refreshPool, revealCard, shopDay, startMatch, tearPack,
+  timedShot, wagerCopies,
+} from './game-state.mjs?v=arena-all-cards-1';
+import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=arena-all-cards-1';
+import { createGameAudio } from './game-audio.mjs?v=music-foil-1';
 import { createGamepad } from './gamepad.mjs?v=gamepad-1';
 
 const main = document.querySelector('#main');
@@ -14,6 +16,7 @@ const padHud = document.querySelector('#pad-hud');
 const padHints = document.querySelector('#pad-hints');
 const padNameEl = document.querySelector('#pad-name');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const audio = createGameAudio();
 const assetRoot = './实物圆卡重绘/';
 const wait = time => new Promise(resolve => setTimeout(resolve, reduceMotion.matches ? 0 : time));
 const state = {
@@ -25,6 +28,7 @@ const state = {
   albumStatus: 'all',
   albumWorld: null,
   albumPage: 0,
+  missingPage: 0,
   wagerPage: 0,
   query: '',
   deal: false,
@@ -37,7 +41,7 @@ const state = {
   strike: false,
 };
 
-let cards, cardsById, media, save, toastTimer, cpuTimer, resetTimer, currentAudio;
+let cards, cardsById, media, save, toastTimer, cpuTimer, resetTimer;
 let persistent = true;
 let newerSave = false;
 const getCard = id => cardsById.get(id) ?? cards[0];
@@ -136,11 +140,14 @@ function scheduleRestock() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) scheduleRestock();
+  if (document.hidden) arenaController?.cancel();
+  else scheduleRestock();
+  syncAudio();
 });
 window.addEventListener('pageshow', scheduleRestock);
 
 function updateHeader() {
+  syncAudio();
   document.querySelector('#coins').textContent = save.coins;
   const sound = document.querySelector('[data-action="sound"]');
   sound.setAttribute('aria-pressed', String(save.muted));
@@ -256,10 +263,16 @@ window.addEventListener('resize', () => {
 });
 
 function render() {
+  const restoreArenaFocus = lastInput === 'keyboard' && document.activeElement?.matches('.arena-field, [data-action="charge-strike"]');
   clearTimeout(cpuTimer);
+  arenaController?.dispose();
   arenaController = null;
   if (state.screen === 'open' && !save.pending) state.screen = 'shop';
   if (state.screen === 'arena' && state.arena === 'match' && !save.match) state.arena = 'menu';
+  if (state.screen === 'arena' && state.arena === 'choose' && save.match?.turn < 6) {
+    state.arena = 'match';
+    state.wager = [];
+  }
   updateCardPagination();
   const context = { save, cards, media, getCard, pageSize: lastPageSize };
   switch (state.screen) {
@@ -297,20 +310,32 @@ function render() {
       }
       break;
     case 'arena': {
-      const available = state.arena === 'choose'
-        ? cards.filter(card => card.displayScale <= 1 && save.owned[card.id] > 1)
-        : [];
-      state.wagerPage = Math.min(state.wagerPage, Math.max(0, Math.ceil(available.length / lastPageSize) - 1));
+      const owned = state.arena === 'choose' ? cards.filter(card => save.owned[card.id] > 0) : [];
+      if (state.arena === 'choose') {
+        const remaining = new Map(owned.map(card => [card.id, wagerCopies(save, card)]));
+        state.wager = state.wager.filter(id => {
+          const copies = remaining.get(id) ?? 0;
+          remaining.set(id, copies - 1);
+          return copies > 0;
+        });
+      }
+      state.wagerPage = Math.min(state.wagerPage, Math.max(0, Math.ceil(owned.length / lastPageSize) - 1));
       main.innerHTML = arenaView({ ...context, mode: state.arena, selected: state.wager,
-        practice: state.practice, message: state.message, page: state.wagerPage, available });
-      if (main.querySelector('.arena-field')) attachArena();
+        practice: state.practice, message: state.message, page: state.wagerPage, owned });
+      const field = main.querySelector('.arena-field');
+      if (field) {
+        attachArena();
+        if (restoreArenaFocus) field.focus({ preventScroll: true });
+      }
       if (state.arena === 'match' && save.match.turn < 6 && save.match.turn % 2 === 1) {
         const expected = save.match.turn;
         cpuTimer = setTimeout(() => {
           if (state.screen !== 'arena' || state.arena !== 'match' || save.match.turn !== expected) return;
-          const edge = Math.random() < 0.58;
-          strike({ x: edge ? -0.85 : -0.25, y: Math.random() * .18 - .09, dx: .93, dy: -.09 }, true);
-        }, 900);
+          const edge = Math.random() < .78;
+          const precision = Math.random();
+          const timing = precision < .30 ? .625 : precision < .78 ? .43 + Math.random() * .32 : .22;
+          arenaController?.simulate({ x: edge ? -.85 : -.25, y: Math.random() * .18 - .09 }, timing, true);
+        }, 520);
       }
       break;
     }
@@ -333,7 +358,8 @@ function navigate(screen, options = {}) {
   clearTimeout(resetTimer);
   state.screen = screen;
   if (screen === 'arena') {
-    state.arena = options.arena ?? (save.match?.turn < 6 ? 'match' : 'menu');
+    const selectionOpen = state.arena === 'choose';
+    state.arena = options.arena ?? (save.match?.turn < 6 ? 'match' : selectionOpen ? 'choose' : 'menu');
     state.message = '';
     if (state.arena === 'practice') state.practice.turned = false;
   }
@@ -342,52 +368,15 @@ function navigate(screen, options = {}) {
   render();
 }
 
-function armSound() {
-  if (save.muted) return;
-  try {
-    if (!currentAudio) currentAudio = new (window.AudioContext || window.webkitAudioContext)();
-    if (currentAudio.state === 'suspended') currentAudio.resume().catch(() => {});
-  } catch { /* Audio is optional. */ }
+function syncAudio() {
+  audio.update(state.screen, Boolean(save && !save.muted && !document.hidden));
 }
 
-function playSound(kind, tier = '') {
-  if (save.muted || currentAudio?.state !== 'running') return;
-  const ctx = currentAudio;
-  const now = ctx.currentTime;
-  if (kind === 'tear' || kind === 'land' || kind === 'hit') {
-    const duration = kind === 'tear' ? .20 : .09;
-    const buffer = ctx.createBuffer(1, Math.ceil(duration * ctx.sampleRate), ctx.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i += 1) {
-      samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** 2;
-    }
-    const source = ctx.createBufferSource();
-    const filter = ctx.createBiquadFilter();
-    const volume = ctx.createGain();
-    filter.type = kind === 'tear' ? 'bandpass' : 'lowpass';
-    filter.frequency.value = kind === 'tear' ? 2070 : kind === 'hit' ? 630 : 1750;
-    volume.gain.value = kind === 'land' ? .095 : .21;
-    source.buffer = buffer;
-    source.connect(filter).connect(volume).connect(ctx.destination);
-    source.start(now);
-    return;
-  }
-  const notes = tier === '黑金' ? [118, 348, 518] : tier === '勇士' ? [310, 465, 620]
-    : tier === '究极' ? [330, 554, 659] : tier === '稀有' ? [493, 680] : [440];
-  for (const [index, pitch] of notes.entries()) {
-    const at = now + .04 * index;
-    const oscillator = ctx.createOscillator();
-    const envelope = ctx.createGain();
-    oscillator.type = pitch < 150 ? 'triangle' : 'sine';
-    oscillator.frequency.setValueAtTime(pitch, at);
-    envelope.gain.setValueAtTime(.0001, at);
-    envelope.gain.exponentialRampToValueAtTime(.13 - index * .025, at + .025);
-    envelope.gain.exponentialRampToValueAtTime(.0001, at + .25);
-    oscillator.connect(envelope).connect(ctx.destination);
-    oscillator.start(at);
-    oscillator.stop(at + .275);
-  }
+function armSound(force = false) {
+  if (save && (!save.muted || force)) audio.unlock();
 }
+
+const playSound = audio.effect;
 
 function scatter(stage, from, colors, amount, size = 3) {
   if (reduceMotion.matches || !stage?.isConnected) return;
@@ -563,7 +552,7 @@ function padConfirm() {
     return;
   }
   if (padMode() === 'aim' && arenaController) {
-    arenaController.strike();
+    arenaController.confirm();
     return;
   }
   if (state.screen === 'open' && !save.pending?.opened) {
@@ -591,6 +580,7 @@ function padBack() {
     return;
   }
   if (state.screen === 'arena') {
+    if (arenaController?.cancel()) return;
     if (state.arena === 'menu') navigate('shop');
     else navigate('arena', { arena: 'menu' });
     return;
@@ -617,7 +607,7 @@ function padExtra(key) {
   } else if (state.arena === 'choose' && key === 'y') {
     const start = main.querySelector('[data-action="start-match"]:not(:disabled)');
     if (start) start.click();
-    else feedback('先选满 3 张重复小卡');
+    else feedback('先选满 3 张出战卡');
   }
 }
 
@@ -654,7 +644,11 @@ function padHintMarkup() {
   if (dialog.open) {
     parts.push(key('a', '选择'), key('b', '关闭'), key('lb', ''), key('rb', '切换'), key('start', '说明'));
   } else if (padMode() === 'aim') {
-    parts.push(text('左摇杆 瞄准'), key('a', '出手'), key('b', '返回'));
+    const charging = arenaController?.charging();
+    if (charging) parts.push(key('a', '锁定力度'));
+    else if (canStrike()) parts.push(text('左摇杆 瞄准'), key('a', '开始蓄力'));
+    else parts.push(text(state.arena === 'match' && save.match.turn % 2 === 1 && !state.strike ? '等待电脑' : '等待结算'));
+    parts.push(key('b', charging ? '取消蓄力' : '返回'));
     if (state.arena === 'practice') parts.push(key('x', '示范'), key('y', '摆卡'));
     parts.push(key('start', '说明'));
   } else if (state.screen === 'open') {
@@ -698,12 +692,13 @@ function showDialog() {
 }
 
 function openHelp() {
+  arenaController?.cancel();
   dialog.innerHTML = `<div class="dialog-head"><div><h2 id="dialog-title">手柄操作</h2><p>Xbox / XInput 标准布局</p></div>
       <button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button></div>
     <ul class="pad-help">
       <li><b>左摇杆 / 十字键</b>移动光标；拍卡场里用来瞄准</li>
-      <li><b>A</b>确认、翻卡；拍卡场里直接出手</li>
-      <li><b>B</b>返回上一步，关闭弹窗</li>
+      <li><b>A</b>确认、翻卡。拍卡场先按 A 开始蓄力，再按 A 锁定力度</li>
+      <li><b>B</b>取消蓄力、返回上一步或关闭弹窗</li>
       <li><b>X</b>拆包时全部翻开；练习场示范一拍</li>
       <li><b>Y</b>拆包后收进卡册；练习场重新摆卡</li>
       <li><b>LB / RB</b>切换小卖部、卡册和拍卡场</li>
@@ -713,8 +708,8 @@ function openHelp() {
   showDialog();
 }
 
-document.addEventListener('pointerdown', () => { lastInput = 'pointer'; clearPadFocus(); }, true);
-document.addEventListener('keydown', () => { lastInput = 'keyboard'; clearPadFocus(); }, true);
+document.addEventListener('pointerdown', () => { lastInput = 'pointer'; clearPadFocus(); armSound(); }, true);
+document.addEventListener('keydown', () => { lastInput = 'keyboard'; clearPadFocus(); armSound(); }, true);
 document.addEventListener('focusin', event => {
   if (lastInput !== 'gamepad' || !padTarget || padTarget === event.target) return;
   padTarget.classList.remove('pad-focus');
@@ -813,7 +808,7 @@ function attachProbe() {
   }
 }
 
-function showRevealed(button, animate) {
+function showRevealed(button, { delay = 0, featured = true } = {}) {
   const index = Number(button.dataset.reveal);
   const item = getCard(save.pending.cards[index]);
   const count = save.pending.receipt[index];
@@ -822,20 +817,22 @@ function showRevealed(button, animate) {
   button.querySelector('.reveal-name').textContent = item.name;
   button.querySelector('small').textContent = item.tier + ' · ' + (count === 1 ? '首次收集' : '第 ' + count + ' 张');
   button.setAttribute('aria-label', item.name + '，' + item.tier + '，查看卡片');
-  if (!animate) return;
+  button.style.setProperty('--reveal-delay', delay + 'ms');
   button.classList.add('playing');
+  button.classList.toggle('batch-minor', !featured);
+  setTimeout(() => button.classList.remove('playing', 'batch-minor'), (reduceMotion.matches ? 0 : delay) + 1800);
+  if (!featured) return;
   const stage = button.closest('.open-stage');
   const bounds = stage.getBoundingClientRect();
-  const disc = button.querySelector('.disc-visual').getBoundingClientRect();
+  const disc = button.querySelector('.disc-wrap').getBoundingClientRect();
   const high = item.tier === '黑金' || item.tier === '勇士';
   const color = tierStyles[item.tier].color;
   setTimeout(() => {
     if (!button.isConnected) return;
     playSound('reveal', item.tier);
     scatter(stage, { x: disc.left - bounds.left + disc.width / 2, y: disc.top - bounds.top + disc.height / 2 },
-      [color, '#fff5c3', '#ffffff'], high ? 38 : item.tier === '经典' ? 7 : 18, high ? 4 : 2);
-  }, reduceMotion.matches ? 0 : high ? 380 : 205);
-  setTimeout(() => button.classList.remove('playing'), 1800);
+      [color, '#fff5c3', '#ffffff'], high ? 31 : item.tier === '经典' ? 6 : 14, high ? 3 : 2);
+  }, reduceMotion.matches ? 0 : delay + (high ? 530 : 285));
 }
 
 function refreshRevealCount() {
@@ -857,22 +854,30 @@ async function flipOne(button) {
   armSound();
   const changed = await change(latest => revealCard(latest, index));
   if (changed && button.isConnected && save.pending) {
-    showRevealed(button, true);
+    playSound('flip');
+    showRevealed(button);
     refreshRevealCount();
   }
 }
 
 async function flipAll() {
   armSound();
+  const pack = save.pending;
   await change(latest => {
     if (!latest.pending?.opened) return false;
     for (let slot = 0; slot < PACK_SIZE; slot += 1) revealCard(latest, slot);
     return true;
   });
-  if (state.screen !== 'open' || !save.pending) return;
-  for (const card of main.querySelectorAll('[data-reveal]')) showRevealed(card, false);
+  if (state.screen !== 'open' || !save.pending || save.pending.slot !== pack?.slot) return;
+  const unopened = [...main.querySelectorAll('[data-reveal]:not(.revealed)')];
+  if (unopened.length) {
+    const tiers = Object.keys(tierStyles);
+    const rank = button => tiers.indexOf(getCard(save.pending.cards[Number(button.dataset.reveal)]).tier);
+    const strongest = unopened.reduce((best, card) => rank(card) > rank(best) ? card : best);
+    playSound('flip');
+    unopened.forEach((card, index) => showRevealed(card, { delay: index * 52, featured: card === strongest }));
+  }
   refreshRevealCount();
-  playSound('reveal', '稀有');
 }
 
 function openDetail(card, count) {
@@ -882,11 +887,12 @@ function openDetail(card, count) {
   const art = target.querySelector('.tilt-art');
   target.addEventListener('pointermove', event => {
     const rect = target.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
+    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
     art.style.setProperty('--gx', (x * 100) + '%');
     art.style.setProperty('--gy', (y * 100) + '%');
-    art.style.setProperty('--glare', '.85');
+    art.style.setProperty('--foil-x', (15 + x * 70) + '%');
+    art.style.setProperty('--foil-amount', '.88');
     if (!reduceMotion.matches) {
       art.style.setProperty('--ry', ((x - .5) * 28) + 'deg');
       art.style.setProperty('--rx', ((.5 - y) * 27) + 'deg');
@@ -895,6 +901,7 @@ function openDetail(card, count) {
   const reset = () => { art.removeAttribute('style'); };
   target.addEventListener('pointerleave', reset);
   target.addEventListener('pointerup', reset);
+  target.addEventListener('pointercancel', reset);
   showDialog();
 }
 
@@ -915,96 +922,188 @@ function arenaGeometry(field) {
   return { rect, cx: target.offsetLeft, cy: target.offsetTop, r: target.offsetWidth * .46 };
 }
 
-function drawAim(field, point, dragPoint) {
-  const marker = field.querySelector('.arena-aim');
-  const line = field.querySelector('.arena-line');
-  const { cx, cy, r } = arenaGeometry(field);
-  const x = cx + point.x * r;
-  const y = cy + point.y * r;
-  marker.hidden = false;
-  marker.style.left = x + 'px';
-  marker.style.top = y + 'px';
-  if (!dragPoint) return;
-  const dx = (dragPoint.x - point.x) * r;
-  const dy = (dragPoint.y - point.y) * r;
-  const distance = Math.hypot(dx, dy);
-  line.hidden = false;
-  line.style.left = x + 'px';
-  line.style.top = y + 'px';
-  line.style.width = distance + 'px';
-  line.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
-  field.style.setProperty('--force', Math.min(100, distance / (r * 1.9) * 100) + '%');
-}
-
 function canStrike() {
   return !state.strike && (state.arena === 'practice' ? !state.practice.turned : save.match?.turn % 2 === 0);
 }
 
 function attachArena() {
   const field = main.querySelector('.arena-field');
+  const target = getCard(field.querySelector('.arena-target').dataset.target);
+  const grip = field.querySelector('.arena-grip');
+  const meter = main.querySelector('.strike-meter');
+  const timingText = meter.querySelector('.timing-feedback');
+  const chargeButton = meter.querySelector('[data-action="charge-strike"]');
   const aim = { x: .86, y: 0 };
-  let drag;
+  let drag, charge, frameId, autoTimer;
+  let displayedPosition = 0;
+  const lockLabels = { weak: '力度偏轻', good: '时机良好', perfect: '完美时机', over: '力度过猛' };
+  const limitAim = value => Math.max(-1.4, Math.min(1.4, value));
   const point = event => {
     const { rect, cx, cy, r } = arenaGeometry(field);
-    return { x: (event.clientX - rect.left - cx) / r, y: (event.clientY - rect.top - cy) / r };
+    return { x: (event.clientX - rect.left - field.clientLeft - cx) / r, y: (event.clientY - rect.top - field.clientTop - cy) / r };
   };
   const setAim = (x, y) => {
-    aim.x = Math.max(-1.4, Math.min(1.4, x));
-    aim.y = Math.max(-1.4, Math.min(1.4, y));
-    drawAim(field, aim);
+    aim.x = limitAim(x);
+    aim.y = limitAim(y);
+    drawGrip(aim);
   };
-  const strikeAtAim = () => {
-    if (!canStrike()) return;
+
+  function drawGrip(at, { dx = 0, dy = 0 } = at) {
+    const pull = value => Math.max(-.24, Math.min(.24, -value * .28));
+    grip.hidden = false;
+    grip.style.setProperty('--aim-x', at.x);
+    grip.style.setProperty('--aim-y', at.y);
+    grip.style.setProperty('--pull-x', pull(dx));
+    grip.style.setProperty('--pull-y', pull(dy));
+  }
+
+  function showPosition(value) {
+    displayedPosition = value;
+    meter.style.setProperty('--timing-position', (value * 100).toFixed(2) + '%');
+    const band = chargeBand(value);
+    if (meter.dataset.band !== band) meter.dataset.band = band;
+  }
+
+  function dispose() {
+    cancelAnimationFrame(frameId);
+    clearTimeout(autoTimer);
+    charge = null;
+  }
+
+  function lockTiming(autoPosition) {
+    if (!charge || !field.isConnected) return;
+    const attempt = charge;
+    const timing = autoPosition ?? displayedPosition;
+    dispose();
+    showPosition(timing);
+    meter.dataset.phase = 'locked';
+    timingText.textContent = lockLabels[chargeBand(timing)];
+    chargeButton.textContent = attempt.mode === 'cpu' ? '电脑出手' : '已出手';
+    if (lastInput === 'keyboard' && document.activeElement === chargeButton) field.focus({ preventScroll: true });
+    chargeButton.disabled = true;
+    if (attempt.mode !== 'cpu' && chargeBand(timing) === 'perfect') playSound('perfect');
+    void strike(timedShot(attempt.shot, timing), attempt.mode === 'cpu');
+    syncPad();
+  }
+
+  function startTiming(shot, mode = 'player', autoPosition) {
+    if (charge || state.strike || (mode !== 'cpu' && !canStrike())) return;
     armSound();
-    const reach = Math.hypot(aim.x, aim.y) || 1;
-    strike({ ...aim, dx: -aim.x / reach * .92, dy: -aim.y / reach * .92 });
-  };
+    charge = { shot, mode, started: performance.now() };
+    drawGrip(shot);
+    meter.dataset.phase = 'charging';
+    timingText.textContent = mode === 'cpu' ? '电脑正在蓄力' :
+      mode === 'demo' ? '示范：在金色区锁定' : '进金色区时锁定';
+    chargeButton.textContent = mode === 'player' ? '锁定力度' : mode === 'demo' ? '示范中' : '电脑回合';
+    chargeButton.disabled = mode !== 'player';
+    if (mode !== 'cpu') field.querySelector('#arena-feedback').textContent = `目标卡 · ${target.name}`;
+    showPosition(0);
+    const step = now => {
+      if (!charge || !field.isConnected) return;
+      showPosition(chargePosition(now - charge.started));
+      frameId = requestAnimationFrame(step);
+    };
+    frameId = requestAnimationFrame(step);
+    if (autoPosition !== undefined) {
+      autoTimer = setTimeout(() => lockTiming(autoPosition), autoPosition * STRIKE_TIMING.sweepMs);
+    }
+    syncPad();
+  }
+
+  function confirm() {
+    if (!canStrike()) return;
+    if (!charge) startTiming({ ...aim });
+    else if (charge.mode === 'player') lockTiming();
+  }
+
+  function cancel() {
+    if (!charge || charge.mode === 'cpu') return false;
+    dispose();
+    meter.dataset.phase = 'idle';
+    showPosition(0);
+    timingText.textContent = '瞄准后开始';
+    chargeButton.disabled = false;
+    chargeButton.textContent = '开始蓄力';
+    drawGrip(aim);
+    syncPad();
+    return true;
+  }
+
   arenaController = {
-    nudge(dx, dy) { if (canStrike()) setAim(aim.x + dx, aim.y + dy); },
-    drift(dx, dy) { if (canStrike()) setAim(aim.x + dx, aim.y + dy); },
-    strike: strikeAtAim,
-    recenter() { if (canStrike()) setAim(.86, 0); },
+    nudge(dx, dy) { if (!charge && canStrike()) setAim(aim.x + dx, aim.y + dy); },
+    drift(dx, dy) { if (!charge && canStrike()) setAim(aim.x + dx, aim.y + dy); },
+    recenter() { if (!charge && canStrike()) setAim(.86, 0); },
+    confirm,
+    cancel,
+    dispose,
+    charging: () => charge?.mode === 'player',
+    simulate(shot, timing, byCpu = false) {
+      startTiming(shot, byCpu ? 'cpu' : 'demo', timing);
+    },
+    finish() {
+      if (!canStrike() || !field.isConnected) return;
+      drawGrip(aim);
+      chargeButton.disabled = false;
+      chargeButton.textContent = '再次蓄力';
+    },
   };
   field.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || !canStrike()) return;
+    if (charge && charge.mode !== 'player') return;
     armSound();
-    drag = { pointer: event.pointerId, start: point(event) };
+    if (!charge) {
+      const at = point(event);
+      setAim(at.x, at.y);
+    }
+    drag = { pointer: event.pointerId, start: charge ? null : { ...aim } };
     field.setPointerCapture(event.pointerId);
-    drawAim(field, drag.start);
   });
   field.addEventListener('pointermove', event => {
-    if (drag?.pointer === event.pointerId) drawAim(field, drag.start, point(event));
+    if (!event.isPrimary || charge || !canStrike()) return;
+    const at = point(event);
+    if (drag?.pointer === event.pointerId && drag.start) {
+      drawGrip(drag.start, { dx: drag.start.x - at.x, dy: drag.start.y - at.y });
+    } else if (!drag && event.pointerType === 'mouse') setAim(at.x, at.y);
   });
   field.addEventListener('pointerup', event => {
     if (drag?.pointer !== event.pointerId) return;
-    const at = point(event);
-    const shot = { ...drag.start, dx: drag.start.x - at.x, dy: drag.start.y - at.y };
+    const { start } = drag;
     drag = null;
-    if (Math.hypot(shot.dx, shot.dy) < .08) {
-      field.querySelector('#arena-feedback').textContent = '按住落点，再拖动出手';
+    if (!start) {
+      if (charge?.mode === 'player') lockTiming();
       return;
     }
-    strike(shot);
+    const at = point(event);
+    const direction = { dx: start.x - at.x, dy: start.y - at.y };
+    startTiming(Math.hypot(direction.dx, direction.dy) >= .08 ? { ...start, ...direction } : start);
   });
-  field.addEventListener('pointercancel', () => {
+  field.addEventListener('pointercancel', event => {
+    if (drag?.pointer !== event.pointerId) return;
     drag = null;
-    field.querySelector('.arena-line').hidden = true;
-    field.style.removeProperty('--force');
+    if (!charge && canStrike()) drawGrip(aim);
   });
   field.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && cancel()) {
+      event.preventDefault();
+      return;
+    }
     if (!canStrike()) return;
     const step = {
       ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, -.15], ArrowDown: [0, .15],
     }[event.key];
     if (step) {
       event.preventDefault();
-      setAim(aim.x + step[0], aim.y + step[1]);
+      if (!charge) setAim(aim.x + step[0], aim.y + step[1]);
     } else if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
-      strikeAtAim();
+      if (!event.repeat) confirm();
     }
   });
-  if (padReady()) setAim(aim.x, aim.y);
+  chargeButton.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && cancel()) event.preventDefault();
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+  });
+  if (!grip.hidden) drawGrip(aim);
 }
 
 async function strike(shot, byCpu = false) {
@@ -1012,11 +1111,13 @@ async function strike(shot, byCpu = false) {
   if (!field || state.strike || (byCpu ? state.arena !== 'match' : !canStrike())) return;
   const practice = state.arena === 'practice';
   const target = field.querySelector('.arena-target');
+  const grip = field.querySelector('.arena-grip');
   const item = getCard(target.dataset.target);
   const turn = save.match?.turn;
-  const attackerId = practice ? STARTER_CARDS[0] : (byCpu ? save.match.enemy : save.match.player)[Math.floor(turn / 2)];
-  const attacker = getCard(attackerId);
+  const attacker = getCard(grip.dataset.attacker);
   const outcome = evaluateStrike(shot, attacker.tier, item.tier);
+  const perfect = chargeBand(shot.timing) === 'perfect' && outcome.flip;
+  const controller = arenaController;
   state.strike = true;
   let earned = false;
   try {
@@ -1032,29 +1133,43 @@ async function strike(shot, byCpu = false) {
       if (!valid) { render(); return; }
     }
     if (!field.isConnected) return;
-    const { cx, cy, r } = arenaGeometry(field);
+    const { rect, cx, cy, r } = arenaGeometry(field);
     const hitX = cx + Math.max(-2, Math.min(2, shot.x)) * r;
     const hitY = cy + Math.max(-2, Math.min(2, shot.y)) * r;
+    const heldCard = grip.querySelector('.arena-held-card');
+    const heldRect = heldCard.getBoundingClientRect();
+    const dx = heldRect.left + heldRect.width / 2 - rect.left - field.clientLeft - hitX;
+    const dy = heldRect.top + heldRect.height / 2 - rect.top - field.clientTop - hitY;
+    const motion = grip.querySelector('.arena-grip-motion');
+    const duration = reduceMotion.matches ? 1 : 310;
+    const followThrough = motion.animate([
+      { transform: 'translate(0,0)', opacity: 1 },
+      { transform: `translate(${-dx * .85}px,${-dy * .85}px)`, opacity: 1, offset: .63 },
+      { transform: `translate(${dx * .45}px,${dy * .45 + r * .28}px)`, opacity: 0 },
+    ], { duration, easing: 'ease-in-out', fill: 'forwards' });
     const card = document.createElement('img');
-    card.src = attacker.src;
+    card.src = heldCard.src;
     card.alt = '';
     card.className = 'toss-card';
     card.style.left = hitX + 'px';
     card.style.top = hitY + 'px';
     field.append(card);
-    field.querySelector('.arena-line').hidden = true;
+    heldCard.style.visibility = 'hidden';
     card.animate([
-      { transform: 'translate(' + -shot.dx * r * 2.3 + 'px,' + (-shot.dy * r * 1.5 + 95) + 'px) scale(1.35) rotate(-39deg)' },
-      { transform: 'translate(0,0) scale(.78) rotate(27deg)' },
-    ], { duration: reduceMotion.matches ? 1 : 310, easing: 'cubic-bezier(.28,.14,.65,.98)', fill: 'both' });
+      { transform: `translate(${dx}px,${dy}px) rotate(${byCpu ? 11 : -11}deg)` },
+      { transform: 'translate(0,0) rotate(22deg) scale(.88)' },
+    ], { duration, easing: 'cubic-bezier(.28,.14,.65,.98)', fill: 'both' });
     await wait(308);
     if (!field.isConnected) return;
+    grip.hidden = true;
+    followThrough.cancel();
+    heldCard.style.visibility = '';
     playSound('hit');
-    if (padReady()) gamepad.rumble(outcome.flip ? 1 : .4, 140);
+    if (padReady()) gamepad.rumble(perfect ? 1 : outcome.flip ? .75 : .4, perfect ? 200 : 140);
     const impact = document.createElement('img');
     impact.src = impactEffect;
     impact.alt = '';
-    impact.className = 'impact';
+    impact.className = perfect ? 'impact perfect' : 'impact';
     impact.style.left = hitX + 'px';
     impact.style.top = hitY + 'px';
     if (outcome.hit) {
@@ -1062,7 +1177,7 @@ async function strike(shot, byCpu = false) {
       impact.addEventListener('animationend', () => impact.remove(), { once: true });
     }
     card.animate([
-      { transform: 'translate(0,0) scale(.78) rotate(27deg)', opacity: 1 },
+      { transform: 'translate(0,0) rotate(22deg) scale(.88)', opacity: 1 },
       { transform: 'translate(63px,63px) scale(.79) rotate(79deg)', opacity: .08 },
     ], { duration: reduceMotion.matches ? 1 : 260, fill: 'both' });
     if (outcome.hit) {
@@ -1082,7 +1197,9 @@ async function strike(shot, byCpu = false) {
     if (outcome.flip) {
       target.querySelector('img').src = media.back;
       target.classList.add('turned');
-      scatter(field, { x: hitX, y: hitY }, ['#ffedbe', '#f5e7b9', '#f9fbde'], 14, 2);
+      scatter(field, { x: hitX, y: hitY },
+        perfect ? ['#ffd773', '#fff3ae', '#f6ae45'] : ['#ffedbe', '#f5e7b9', '#f9fbde'],
+        perfect ? 28 : 14, 2);
     }
     field.querySelector('#arena-feedback').textContent = practice ? outcome.label :
       (byCpu ? '电脑' : '你') + (outcome.flip ? '赢走了' : '没有拍翻') + '「' + item.name + '」';
@@ -1104,11 +1221,13 @@ async function strike(shot, byCpu = false) {
     }
   } finally {
     state.strike = false;
+    if (controller === arenaController) controller?.finish();
+    syncPad();
   }
 }
 
 function toggleWager(id) {
-  const available = spareCards(save, cards).filter(card => card === id).length;
+  const available = wagerCopies(save, getCard(id));
   const chosen = state.wager.filter(card => card === id).length;
   if (chosen > 0 && (chosen >= available || state.wager.length === 3)) {
     state.wager.splice(state.wager.lastIndexOf(id), 1);
@@ -1122,8 +1241,8 @@ function toggleWager(id) {
 async function act(name, button) {
   switch (name) {
     case 'sound':
+      armSound(true);
       await change(latest => { latest.muted = !latest.muted; return true; });
-      armSound();
       break;
     case 'buy':
       armSound();
@@ -1140,20 +1259,29 @@ async function act(name, button) {
     case 'album-next':
       state.albumPage = Math.max(0, state.albumPage + (name === 'album-next' ? 1 : -1));
       render();
-      main.querySelector('.album-pager button:not(:disabled)')?.focus({ preventScroll: true });
+      (main.querySelector('[data-action="' + name + '"]:not(:disabled)') ??
+        main.querySelector('.album-pager button:not(:disabled)'))?.focus({ preventScroll: true });
       break;
     case 'wager-prev':
     case 'wager-next':
       state.wagerPage = Math.max(0, state.wagerPage + (name === 'wager-next' ? 1 : -1));
       render();
-      main.querySelector('.album-pager button:not(:disabled)')?.focus({ preventScroll: true });
+      (main.querySelector('[data-action="' + name + '"]:not(:disabled)') ??
+        main.querySelector('.album-pager button:not(:disabled)'))?.focus({ preventScroll: true });
       break;
-    case 'missing-cards': {
+    case 'missing-cards':
+    case 'missing-prev':
+    case 'missing-next': {
       const group = groupAlbum(cards, save, { faction: state.albumFaction, tier: 'all', status: 'all', query: '' })
         .find(item => item.world === state.albumWorld);
       if (group?.missing.length) {
-        dialog.innerHTML = missingCardDetail(group);
-        showDialog();
+        const pageSize = 6;
+        const nextPage = name === 'missing-cards' ? 0 : state.missingPage + (name === 'missing-next' ? 1 : -1);
+        state.missingPage = Math.max(0, Math.min(nextPage, Math.ceil(group.missing.length / pageSize) - 1));
+        dialog.innerHTML = missingCardDetail(group, state.missingPage, pageSize);
+        if (!dialog.open) showDialog();
+        else (dialog.querySelector('[data-action="' + name + '"]:not(:disabled)') ??
+          dialog.querySelector('.album-pager button:not(:disabled)'))?.focus({ preventScroll: true });
       }
       break;
     }
@@ -1169,35 +1297,46 @@ async function act(name, button) {
     case 'close-dialog': dialog.close(); break;
     case 'detail-flip':
       state.detail.back = !state.detail.back;
+      dialog.querySelector('.tilt-art').classList.toggle('showing-back', state.detail.back);
       dialog.querySelector('.tilt-art img').src = state.detail.back ? media.back : state.detail.card.src;
       button.textContent = state.detail.back ? '看卡面' : '看卡背';
-      playSound('land');
+      playSound('flip');
       break;
     case 'arena-menu': navigate('arena', { arena: 'menu' }); break;
     case 'practice': navigate('arena', { arena: 'practice' }); break;
     case 'resume-match': navigate('arena', { arena: 'match' }); break;
     case 'choose':
-      state.wager = [];
-      state.wagerPage = 0;
       navigate('arena', { arena: save.match?.turn < 6 ? 'match' : 'choose' });
       break;
     case 'clear-wager': state.wager = []; render(); break;
-    case 'start-match':
-      if (await change(latest => startMatch(latest, state.wager, cards))) {
+    case 'remove-wager': {
+      const index = Number(button.dataset.wagerSlot);
+      const [removed] = state.wager.splice(index, 1);
+      render();
+      (main.querySelector(`[data-action="remove-wager"][data-wager-slot="${index}"]`) ??
+        main.querySelector(`[data-wager="${removed}"]`) ??
+        main.querySelector('.choose-panel [data-wager]'))?.focus({ preventScroll: true });
+      break;
+    }
+    case 'start-match': {
+      const selected = [...state.wager];
+      if (await change(latest => startMatch(latest, selected, cards))) {
         state.wager = [];
         navigate('arena', { arena: 'match' });
       } else {
-        state.wager = [];
         render();
-        feedback('可用的重复卡有变化，请重新选择。');
+        feedback('选卡或对局已更新，请确认后再开局。');
       }
       break;
+    }
     case 'reset-practice':
       if (!state.strike) navigate('arena', { arena: 'practice' });
       break;
+    case 'charge-strike':
+      arenaController?.confirm();
+      break;
     case 'demo':
-      armSound();
-      await strike({ x: .86, y: 0, dx: -.93, dy: 0 });
+      arenaController?.simulate({ x: .86, y: 0 }, (STRIKE_TIMING.perfectStart + STRIKE_TIMING.perfectEnd) / 2);
       break;
     case 'gamepad':
       padOn = !padOn;
