@@ -85,6 +85,17 @@ python -m http.server 8000 --bind 127.0.0.1
 
 用浏览器打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/) 即可游玩。
 
+### 安卓原生版
+
+[android](android/) 是同一款游戏的 Compose 原生重写，平板优先，规则、卡池与存档字段与网页版同源。用 Android Studio 打开 `android/` 直接运行，或：
+
+```sh
+cd android
+./gradlew assembleDebug
+```
+
+需要 JDK 17+ 与 Android SDK 35。适配细节见 [android/README.md](android/README.md)。
+
 ## 三分钟开始
 
 1. **买第一包。** 在「小卖部」选首盒的 **01 号包**，点击「买下这包」。这是新手包，里面有三张起始卡的副本。
@@ -139,6 +150,7 @@ python -m http.server 8000 --bind 127.0.0.1
 | [game-state.mjs](game-state.mjs) | 每日补货、卡包生成、收藏和拍卡结算 |
 | [gamepad.mjs](gamepad.mjs) · [game-audio.mjs](game-audio.mjs) | 手柄输入、震动反馈、配乐和音效 |
 | [实物圆卡重绘](实物圆卡重绘/) · [卡池清单](实物圆卡重绘/manifest.json) | 游戏使用的圆卡、卡背、包装和卡池数据 |
+| [android](android/) | Compose 原生版（平板优先），复用同一份卡池 |
 | [美术素材](美术素材/) | 场景、特效和配乐资源 |
 
 想了解实物圆卡如何变成网页上的拆包和拍卡玩法，可以查看[游戏设计方案](圆卡网页游戏设计方案.md)。遇到问题可在仓库的 [Issues](https://github.com/newljs/after-school-pogs/issues) 提交反馈。

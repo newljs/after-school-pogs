@@ -8,3 +8,16 @@ desktop.ini
 .idea/
 .vscode/
 *.log
+
+# Android 构建产物与本机配置
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/app/release/
+*.apk
+*.aab
+
+# 本地智能体工作目录
+.workbuddy/

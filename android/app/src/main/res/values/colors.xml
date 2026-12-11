@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pog_ink">#1B2A1F</color>
+    <color name="pog_paper">#F6EFE0</color>
+    <color name="pog_sand">#E8DCC3</color>
+    <color name="pog_green">#4C7A3B</color>
+    <color name="pog_gold">#E8A33D</color>
+    <color name="pog_red">#B34A3A</color>
+    <color name="pog_blue">#3E6B8C</color>
+    <color name="pog_purple">#7A5B8C</color>
+    <color name="pog_shadow">#3A332A</color>
+    <color name="pog_white">#FFFFFF</color>
+</resources>
