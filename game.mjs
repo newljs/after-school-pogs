@@ -5,7 +5,7 @@ import {
 } from './game-state.mjs?v=arena-all-cards-1';
 import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=arena-all-cards-1';
 import { createGameAudio } from './game-audio.mjs?v=music-foil-1';
-import { createGamepad } from './gamepad.mjs?v=gamepad-1';
+import { createGamepad } from './gamepad.mjs?v=gamepad-2';
 
 const main = document.querySelector('#main');
 const dialog = document.querySelector('#detail');
@@ -517,28 +517,55 @@ function activate(el) {
   el.click();
 }
 
-function engagePad() {
-  if (lastInput === 'gamepad') return false;
-  lastInput = 'gamepad';
-  if (padTarget) return false;
-  const scope = dialog.open ? dialog : main;
-  const preferred = !dialog.open && primarySelector() ? main.querySelector(primarySelector()) : null;
-  const el = preferred || scope.querySelector('button:not(:disabled)');
-  if (!el) return false;
-  padFocus(el);
-  return true;
+// Labels and dispatch share the same bindings, scoped to the current dialog or screen.
+const actionKeys = {
+  buy: 'X', odds: 'Y', tear: 'X', 'reveal-all': 'X', collect: 'Y',
+  'missing-cards': 'Y', 'detail-flip': 'X', 'close-dialog': 'B',
+  practice: 'X', choose: 'Y', 'resume-match': 'Y', 'arena-menu': 'B',
+  'start-match': 'Y', 'clear-wager': 'X', 'charge-strike': 'A',
+  demo: 'X', 'reset-practice': 'Y', sound: 'LS', fullscreen: 'RS', gamepad: 'View',
+};
+
+function syncShortcuts() {
+  for (const button of document.querySelectorAll('[data-xbox]')) delete button.dataset.xbox;
+  if (!save) return;
+  if (!dialog.open) gamepadButton.dataset.xbox = 'View';
+  if (!padOn) return;
+  const current = state.screen === 'open' ? 'shop' : state.screen;
+  const next = tabOrder[(tabOrder.indexOf(current) + 1) % tabOrder.length];
+  const scope = dialog.open ? dialog : document;
+  for (const button of scope.querySelectorAll('button')) {
+    if (button.closest('dialog:not([open]), [hidden], .seam')) continue;
+    const { action, nav } = button.dataset;
+    let key = actionKeys[action];
+    if (nav === 'open') key = 'X';
+    else if (nav === 'shop' && state.screen === 'open') key = 'B';
+    else if (nav && nav !== current) key = nav === next ? 'RB' : 'LB';
+    if (action?.endsWith('-prev')) key = 'LT';
+    if (action?.endsWith('-next')) key = 'RT';
+    if (action === 'resume-match' && button.matches('.small-link')) key = 'RT';
+    if (button.matches('[type="submit"]')) key = 'X';
+    if (padMode() === 'aim' && (action === 'sound' ||
+        (action === 'arena-menu' && arenaController?.charging()))) key = null;
+    if (key) button.dataset.xbox = key;
+  }
 }
 
 function padPress(name) {
+  if (name === 'back' && save && !dialog.open) return gamepadButton.click();
   if (!padReady()) return;
-  if (engagePad() && name !== 'start' && name !== 'b' && name !== 'lb' && name !== 'rb') return;
+  lastInput = 'gamepad';
   if (name === 'a') padConfirm();
   else if (name === 'b') padBack();
-  else if (name === 'x' || name === 'y') padExtra(name);
-  else if (name === 'lb') cycleTab(-1);
-  else if (name === 'rb') cycleTab(1);
   else if (name === 'start') openHelp();
-  else if (name === 'ls') arenaController?.recenter();
+  else if (name === 'ls' && padMode() === 'aim') arenaController?.recenter();
+  else {
+    const scope = dialog.open ? dialog : document;
+    const button = scope.querySelector('[data-xbox="' + name.toUpperCase() + '"]');
+    if (button && !button.disabled) button.click();
+    else if (name === 'y' && button?.dataset.action === 'collect') feedback('先翻开全部 5 张卡');
+    else if (name === 'y' && button?.dataset.action === 'start-match') feedback('先选满 3 张出战卡');
+  }
 }
 
 function padConfirm() {
@@ -587,30 +614,6 @@ function padBack() {
   }
 }
 
-function padExtra(key) {
-  if (dialog.open) return;
-  if (state.screen === 'open' && save.pending) {
-    if (!save.pending.opened) {
-      if (key === 'x') void animateTear();
-      return;
-    }
-    const button = main.querySelector(key === 'x'
-      ? '[data-action="reveal-all"]:not(:disabled)'
-      : '[data-action="collect"]:not(:disabled)');
-    if (button) button.click();
-    else if (key === 'y') feedback('先翻开全部 5 张卡');
-    return;
-  }
-  if (state.screen !== 'arena') return;
-  if (state.arena === 'practice') {
-    void act(key === 'x' ? 'demo' : 'reset-practice');
-  } else if (state.arena === 'choose' && key === 'y') {
-    const start = main.querySelector('[data-action="start-match"]:not(:disabled)');
-    if (start) start.click();
-    else feedback('先选满 3 张出战卡');
-  }
-}
-
 function padDirection(direction) {
   if (!padReady()) return;
   lastInput = 'gamepad';
@@ -629,20 +632,13 @@ function padAim(lx, ly, dt) {
   if (padMode() === 'aim' && arenaController) arenaController.drift(lx * dt * 1.7, ly * dt * 1.7);
 }
 
-function cycleTab(step) {
-  if (!save) return;
-  const current = state.screen === 'open' ? 'shop' : state.screen;
-  const index = Math.max(0, tabOrder.indexOf(current));
-  navigate(tabOrder[(index + step + tabOrder.length) % tabOrder.length]);
-}
-
 function padHintMarkup() {
   const key = (name, label) =>
     `<span class="pad-hint"><i class="pad-key pad-${name}">${name === 'start' ? 'Start' : name.toUpperCase()}</i>${label}</span>`;
   const text = label => `<span class="pad-hint">${label}</span>`;
   const parts = [];
   if (dialog.open) {
-    parts.push(key('a', '选择'), key('b', '关闭'), key('lb', ''), key('rb', '切换'), key('start', '说明'));
+    parts.push(key('a', '选择'), key('b', '关闭'), key('start', '说明'));
   } else if (padMode() === 'aim') {
     const charging = arenaController?.charging();
     if (charging) parts.push(key('a', '锁定力度'));
@@ -666,6 +662,8 @@ function padHintMarkup() {
 }
 
 function syncPad() {
+  syncShortcuts();
+  if (!padReady()) clearPadFocus();
   if (!padHud) return;
   padHud.hidden = !padReady();
   gamepadButton?.setAttribute('aria-pressed', String(padOn));
@@ -699,12 +697,12 @@ function openHelp() {
       <li><b>左摇杆 / 十字键</b>移动光标；拍卡场里用来瞄准</li>
       <li><b>A</b>确认、翻卡。拍卡场先按 A 开始蓄力，再按 A 锁定力度</li>
       <li><b>B</b>取消蓄力、返回上一步或关闭弹窗</li>
-      <li><b>X</b>拆包时全部翻开；练习场示范一拍</li>
-      <li><b>Y</b>拆包后收进卡册；练习场重新摆卡</li>
+      <li><b>X</b>买包、撕包、全翻、搜索或借卡练习</li>
+      <li><b>Y</b>查看规则、收卡、开局或重新摆卡</li>
       <li><b>LB / RB</b>切换小卖部、卡册和拍卡场</li>
       <li><b>Start</b>打开这份说明</li>
     </ul>
-    <p class="rule">用鼠标或键盘操作后，第一次按手柄只会选中目标，再按 A 才会执行。</p>`;
+    <p class="rule">按按钮角标可直接执行。LT / RT 翻页，View 开关手柄，RS 切换全屏，LS 切换声音（瞄准时回中）。</p>`;
   showDialog();
 }
 
@@ -1279,6 +1277,7 @@ async function act(name, button) {
         const nextPage = name === 'missing-cards' ? 0 : state.missingPage + (name === 'missing-next' ? 1 : -1);
         state.missingPage = Math.max(0, Math.min(nextPage, Math.ceil(group.missing.length / pageSize) - 1));
         dialog.innerHTML = missingCardDetail(group, state.missingPage, pageSize);
+        syncShortcuts();
         if (!dialog.open) showDialog();
         else (dialog.querySelector('[data-action="' + name + '"]:not(:disabled)') ??
           dialog.querySelector('.album-pager button:not(:disabled)'))?.focus({ preventScroll: true });

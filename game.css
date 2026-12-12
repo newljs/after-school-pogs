@@ -763,3 +763,36 @@ main.shell { padding-bottom: max(clamp(8px, 2dvh, 24px), env(safe-area-inset-bot
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0ms !important; transition-duration: .001ms !important; }
 }
+
+/* Xbox shortcuts */
+button[data-xbox]:not(.seam), button.pad-focus:not(.seam) { position: relative; }
+button[data-xbox]:not(.seam)::after, button.pad-focus:not([data-xbox], .seam)::after {
+  content: attr(data-xbox);
+  position: absolute;
+  z-index: 5;
+  top: -7px;
+  right: -4px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--key-color, #dce5dc);
+  color: #121c20;
+  font: 900 11px/17px system-ui, sans-serif;
+  text-align: center;
+  box-shadow: 0 0 0 1px #111b20, 0 2px 4px #0006;
+  pointer-events: none;
+}
+button.pad-focus:not([data-xbox], .seam)::after {
+  content: "A";
+  top: 2px;
+  right: 2px;
+  background: #8bd05f;
+  border-radius: 50%;
+}
+button[data-xbox="A"] { --key-color: #8bd05f; }
+button[data-xbox="B"] { --key-color: #ef767a; }
+button[data-xbox="X"] { --key-color: #6fa8f5; }
+button[data-xbox="Y"] { --key-color: #f3cf5b; }
+button[data-xbox]:not(.seam):disabled::after { display: none; }
+button.small-link[data-xbox] { padding-right: 24px; }
+button.small-link[data-xbox]::after { top: 50%; right: 0; transform: translateY(-50%); }

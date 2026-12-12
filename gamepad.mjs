@@ -48,7 +48,7 @@ export function createGamepad({ onPress, onDirection, onAim, onConnect, onDiscon
 
     for (let i = 0; i < NAMES.length; i += 1) {
       const down = pressed(pad.buttons[i]);
-      if (down && !held[i] && live) onPress?.(NAMES[i]);
+      if (down && !held[i] && (live || NAMES[i] === 'back')) onPress?.(NAMES[i]);
       held[i] = down;
     }
 
