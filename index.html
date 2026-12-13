@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#131c22">
   <meta name="description" content="在放学后的圆卡摊挑一包卡，亲手撕开、收进卡册，再去水泥地上拍一局。">
   <title>放学后圆卡摊</title>
-  <link rel="stylesheet" href="game.css?v=xbox-1">
+  <link rel="stylesheet" href="game.css?v=brawl-1">
 </head>
 <body>
   <header class="masthead">
@@ -19,6 +19,7 @@
         <button data-nav="shop" class="tab active"><i class="tab-mark mark-shop" aria-hidden="true"></i>小卖部</button>
         <button data-nav="album" class="tab"><i class="tab-mark mark-album" aria-hidden="true"></i>卡册</button>
         <button data-nav="arena" class="tab"><i class="tab-mark mark-arena" aria-hidden="true"></i>拍卡场</button>
+        <a class="tab brawl-link" href="./brawl.html"><i class="tab-mark" aria-hidden="true"></i>圆卡乱斗</a>
       </nav>
       <div class="masthead-tools">
         <span class="balance"><i class="coin" aria-hidden="true"></i><span id="coins">—</span><small>零花钱</small></span>
@@ -69,10 +70,10 @@
     const loadingTimer = setTimeout(() => showRetry('加载时间较长，可以再等一会儿或重新打开。'), 12000);
   </script>
   <script type="module">
-    import('./game.mjs?v=xbox-1')
+    import('./game.mjs?v=brawl-3')
       .then(game => game.ready)
       .catch(error => {
-        showRetry('游戏加载失败，请重新打开。');
+        showRetry(error.saveMessage || '游戏加载失败，请重新打开。');
         console.error(error);
       })
       .finally(() => clearTimeout(loadingTimer));

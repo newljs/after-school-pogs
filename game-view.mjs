@@ -1,4 +1,5 @@
 import { BOX_SIZE, PACK_SIZE, STARTER_CARDS, STRIKE_TIMING, wagerCopies } from './game-state.mjs?v=arena-all-cards-1';
+import { roles, traps } from './battle/engine.mjs';
 
 const effectsRoot = './美术素材/effects/';
 export const tearEffect = effectsRoot + 'fx-pack-tear.png';
@@ -309,7 +310,7 @@ export function arenaView({ save, media, mode, selected, getCard, practice, mess
     const lineup = Array.from({ length: 3 }, (_, index) => ({
       card: selected[index] && getCard(selected[index]), label: `第 ${index + 1} 张`,
     }));
-    return title('挑选拍卡', '任选 3 张已持有的圆卡。被对手拍翻才扣掉一张。', menu) + `
+    return title('挑选拍卡', '被拍翻会失去这张卡。出手卡等级较高时，擦边更容易拍翻。', menu) + `
       <section class="panel choose-panel">
         <div class="wager-summary"><b>已选 ${selected.length} / 3</b><span>持有 ${owned.length} 种 · 可出战 ${copies} 张</span></div>
         ${arenaLineup(lineup, { editing: true })}
@@ -318,7 +319,8 @@ export function arenaView({ save, media, mode, selected, getCard, practice, mess
           const used = selected.filter(id => id === card.id).length;
           return albumCard(card, count, {
             picked: used > 0,
-            subtitle: used ? `已选 ${used} / ${count}` : card.displayScale > 1 ? '勇士大卡' : card.tier,
+            subtitle: used===count ? '已选完 · 有失卡风险' : used ? `已选 ${used} / ${count}` :
+              count===1 ? '仅此一张' : card.displayScale > 1 ? '勇士大卡' : card.tier,
             attrs: `data-wager="${card.id}" aria-pressed="${used > 0}" aria-label="${card.name}，持有 ${count} 张，已选 ${used} 张"`,
           });
         }).join('')}</div>` : ''}
@@ -372,11 +374,14 @@ export function arenaView({ save, media, mode, selected, getCard, practice, mess
     </div>`;
 }
 
-export function cardDetail(card, count) {
+export function cardDetail(card, count, rounds = 0) {
   const { color, name } = tierStyles[card.tier];
+  const unit = roles[card.id];
+  const brawl = unit ? `${unit[1]} · ${unit[2]} 攻 / ${unit[3]} 命 · ${unit[4]}` :
+    traps[card.id] ? '伏击 · ' + traps[card.id] : '';
   return `<div class="dialog-head"><div><h2 id="dialog-title">${card.name}</h2><p>${card.tier}${card.displayScale > 1 ? '大卡' : ''} · 已有 ${count} 张</p></div>
       <button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button></div>
     <div class="tilt-card tier-${name}" style="--r:${color}"><div class="tilt-art">${image(card.src, card.name)}<span class="foil-surface" aria-hidden="true"></span></div></div>
     <div class="stats"><div><small>星级</small><b>${card.stars} 星</b></div><div><small>攻击力</small><b>${card.attack}</b></div><div><small>防御力</small><b>${card.defense}</b></div></div>
-    <div class="scene-controls"><p>拖动卡面，看看箔纹的反光。</p>${action('看卡背', 'data-action="detail-flip"', 'secondary')}</div>`;
+    <div class="scene-controls"><p>${brawl ? `<b>圆卡乱斗 · 出战 ${Number(rounds)||0} 轮</b><br>${brawl}` : '拖动卡面，看看箔纹的反光。'}</p>${action('看卡背', 'data-action="detail-flip"', 'secondary')}</div>`;
 }

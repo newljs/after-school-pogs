@@ -1,9 +1,10 @@
 import {
   BOX_SIZE, PACK_SIZE, SAVE_KEY, STRIKE_TIMING, buyPack, chargeBand, chargePosition, collectPack, evaluateStrike,
-  newGame, parseSave, recordStrike, refreshDailyBox, refreshPool, revealCard, shopDay, startMatch, tearPack,
+  newGame, recordStrike, refreshDailyBox, refreshPool, revealCard, shopDay, startMatch, tearPack,
   timedShot, wagerCopies,
-} from './game-state.mjs?v=arena-all-cards-1';
-import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=arena-all-cards-1';
+} from './game-state.mjs';
+import {readStored, recoverStored, writeStored} from './save-storage.mjs';
+import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=brawl-2';
 import { createGameAudio } from './game-audio.mjs?v=music-foil-1';
 import { createGamepad } from './gamepad.mjs?v=gamepad-2';
 
@@ -43,7 +44,7 @@ const state = {
 
 let cards, cardsById, media, save, toastTimer, cpuTimer, resetTimer;
 let persistent = true;
-let newerSave = false;
+let blockedSave = '';
 const getCard = id => cardsById.get(id) ?? cards[0];
 const feedback = message => {
   toast.textContent = message;
@@ -82,24 +83,35 @@ const gamepad = createGamepad({
   },
 });
 
-function readSave() {
+function readSave(recover=false) {
   if (!persistent) return null;
+  let entry;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    let version;
-    try { version = JSON.parse(raw)?.poolVersion; } catch { /* Validation handles malformed saves below. */ }
-    newerSave = typeof version === 'string' && version.split('|').some(id => !cardsById.has(id));
-    return newerSave ? null : parseSave(raw, cards);
+    entry = readStored(localStorage,cards);
   } catch {
     persistent = false;
+    feedback('存储不可用，本次进度只保留在当前页。');
     return null;
   }
+  blockedSave = '';
+  if (entry.status==='empty' || entry.status==='valid') return entry.save ?? null;
+  if (recover && entry.raw!==undefined) {
+    try {
+      if (recoverStored(localStorage,entry,cards)) {
+        feedback(entry.status==='repaired'?'已修复卡盒并备份原存档。':'已恢复最近有效存档，并保留损坏的原件。');
+        return entry.save;
+      }
+    } catch { /* Keep the original untouched if it cannot be archived. */ }
+  }
+  blockedSave=entry.status==='incompatible'?'存档使用了其他版本的卡池。原档已保留，请更新游戏后重试。':
+    '存档异常，已暂停写入并保留原件。请检查浏览器存储空间后重试。';
+  return null;
 }
 
 function writeSave(next) {
   if (!persistent) return;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(next));
+    if (!writeStored(localStorage,next,cards)) feedback('进度已保存，但备份空间不足。');
   } catch {
     persistent = false;
     feedback('当前浏览器无法写入存档，这次进度只保留在当前页。');
@@ -109,8 +121,8 @@ function writeSave(next) {
 async function change(mutator) {
   const write = () => {
     const stored = readSave();
-    if (newerSave) {
-      feedback('卡池已更新，刷新网页后继续。');
+    if (blockedSave) {
+      feedback(blockedSave);
       return false;
     }
     const latest = stored ?? JSON.parse(JSON.stringify(save));
@@ -415,8 +427,8 @@ function scatter(stage, from, colors, amount, size = 3) {
   requestAnimationFrame(frame);
 }
 
-const tabOrder = ['shop', 'album', 'arena'];
-const focusableSelector = 'button:not(:disabled), select:not(:disabled), input:not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
+const tabOrder = ['shop', 'album', 'arena', 'brawl'];
+const focusableSelector = 'a[href], button:not(:disabled), select:not(:disabled), input:not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
 
 function padMode() {
   if (dialog.open || !save) return 'nav';
@@ -533,14 +545,15 @@ function syncShortcuts() {
   if (!padOn) return;
   const current = state.screen === 'open' ? 'shop' : state.screen;
   const next = tabOrder[(tabOrder.indexOf(current) + 1) % tabOrder.length];
+  const prev = tabOrder[(tabOrder.indexOf(current) + tabOrder.length - 1) % tabOrder.length];
   const scope = dialog.open ? dialog : document;
-  for (const button of scope.querySelectorAll('button')) {
+  for (const button of scope.querySelectorAll('button, .brawl-link')) {
     if (button.closest('dialog:not([open]), [hidden], .seam')) continue;
-    const { action, nav } = button.dataset;
+    const { action, nav = button.classList.contains('brawl-link') ? 'brawl' : undefined } = button.dataset;
     let key = actionKeys[action];
     if (nav === 'open') key = 'X';
     else if (nav === 'shop' && state.screen === 'open') key = 'B';
-    else if (nav && nav !== current) key = nav === next ? 'RB' : 'LB';
+    else if (nav === next || nav === prev) key = nav === next ? 'RB' : 'LB';
     if (action?.endsWith('-prev')) key = 'LT';
     if (action?.endsWith('-next')) key = 'RT';
     if (action === 'resume-match' && button.matches('.small-link')) key = 'RT';
@@ -587,7 +600,7 @@ function padConfirm() {
     return;
   }
   const active = document.activeElement;
-  if (active && main.contains(active) && !active.disabled) {
+  if (active && (main.contains(active) || active.closest('.tabs')) && !active.disabled) {
     activate(active);
     return;
   }
@@ -699,7 +712,7 @@ function openHelp() {
       <li><b>B</b>取消蓄力、返回上一步或关闭弹窗</li>
       <li><b>X</b>买包、撕包、全翻、搜索或借卡练习</li>
       <li><b>Y</b>查看规则、收卡、开局或重新摆卡</li>
-      <li><b>LB / RB</b>切换小卖部、卡册和拍卡场</li>
+      <li><b>LB / RB</b>切换小卖部、卡册、拍卡场和圆卡乱斗</li>
       <li><b>Start</b>打开这份说明</li>
     </ul>
     <p class="rule">按按钮角标可直接执行。LT / RT 翻页，View 开关手柄，RS 切换全屏，LS 切换声音（瞄准时回中）。</p>`;
@@ -880,7 +893,7 @@ async function flipAll() {
 
 function openDetail(card, count) {
   state.detail = { card, back: false };
-  dialog.innerHTML = cardDetail(card, count);
+  dialog.innerHTML = cardDetail(card, count, save.brawl?.appearances?.[card.id]);
   const target = dialog.querySelector('.tilt-card');
   const art = target.querySelector('.tilt-art');
   target.addEventListener('pointermove', event => {
@@ -908,8 +921,8 @@ function openOdds() {
     <button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button></div>
     <p class="rule">每天零点上架一盒，共 40 包，售完即止。每包 5 张，售价 1 枚游戏零花钱。当前有 ${cards.length} 种圆卡。</p>
     <ul><li>普通卡包包含 2 张经典、1 张稀有和 2 个随机位。</li>
-    <li>每个随机位的等级概率为经典 60%、稀有 25%、究极 10%、黑金 4%、勇士 1%。</li>
-    <li>第一盒第 01 包是新手体验包，含 3 张经典、1 张稀有和 1 张黑金。</li>
+    <li>每个随机位的等级概率为经典 60%、稀有 25%、究极 10%、黑金 4%、勇士 1%。普通包至少一张勇士的概率为 1.99%，至少一张黑金或勇士的概率为 9.75%。</li>
+    <li>第一盒第 01 包含开局赠卡各一张、1 张稀有和 1 张黑金。重复卡会累计，赢卡场可以选用多张同名卡。</li>
     <li>卡包内容在新盒上架时确定。付过的卡包可以回来继续拆。</li></ul>`;
   showDialog();
 }
@@ -931,7 +944,8 @@ function attachArena() {
   const meter = main.querySelector('.strike-meter');
   const timingText = meter.querySelector('.timing-feedback');
   const chargeButton = meter.querySelector('[data-action="charge-strike"]');
-  const aim = { x: .86, y: 0 };
+  const aim = state.arena==='practice' ? {x:.86,y:0} :
+    [{x:.86,y:0},{x:-.68,y:.12},{x:.09,y:-1.02}][Math.floor(save.match.turn/2)];
   let drag, charge, frameId, autoTimer;
   let displayedPosition = 0;
   const lockLabels = { weak: '力度偏轻', good: '时机良好', perfect: '完美时机', over: '力度过猛' };
@@ -980,7 +994,7 @@ function attachArena() {
     if (lastInput === 'keyboard' && document.activeElement === chargeButton) field.focus({ preventScroll: true });
     chargeButton.disabled = true;
     if (attempt.mode !== 'cpu' && chargeBand(timing) === 'perfect') playSound('perfect');
-    void strike(timedShot(attempt.shot, timing), attempt.mode === 'cpu');
+    void strike(timedShot(attempt.shot, timing), attempt.mode === 'cpu', attempt.mode === 'demo');
     syncPad();
   }
 
@@ -1104,7 +1118,7 @@ function attachArena() {
   if (!grip.hidden) drawGrip(aim);
 }
 
-async function strike(shot, byCpu = false) {
+async function strike(shot, byCpu = false, demo = false) {
   const field = main.querySelector('.arena-field');
   if (!field || state.strike || (byCpu ? state.arena !== 'match' : !canStrike())) return;
   const practice = state.arena === 'practice';
@@ -1119,7 +1133,7 @@ async function strike(shot, byCpu = false) {
   state.strike = true;
   let earned = false;
   try {
-    if (practice && outcome.flip) {
+    if (practice && outcome.flip && !demo) {
       earned = await change(latest => {
         if (latest.practiceReward) return false;
         latest.practiceReward = true;
@@ -1204,6 +1218,7 @@ async function strike(shot, byCpu = false) {
     if (practice && outcome.flip) {
       state.practice.turned = true;
       if (earned) feedback('第一次拍翻，获得 1 枚零花钱');
+      if (demo && !save.practiceReward) feedback('现在轮到你了，自己拍翻可得 1 枚零花钱。');
       resetTimer = setTimeout(() => {
         if (!field.isConnected) return;
         state.practice.turned = false;
@@ -1405,8 +1420,12 @@ window.addEventListener('storage', event => {
   if (event.key !== SAVE_KEY || !save) return;
   const latest = readSave();
   if (!latest) return;
+  // A sibling brawl may award coins during a shot. Keep the live aiming surface.
+  const shopState = ({brawl,coins,...rest}) => JSON.stringify(rest);
+  const unchanged = shopState(save) === shopState(latest);
   save = latest;
-  render();
+  if (unchanged) updateHeader();
+  else render();
 });
 
 async function init() {
@@ -1419,8 +1438,8 @@ async function init() {
   const packagePath = id => assetRoot + manifest.packaging.find(pack => pack.id === id).file;
   media = { bag: packagePath('pack-front'), openBox: packagePath('box-open'), back: assetRoot + manifest.back.file };
   const initialize = () => {
-    const stored = readSave();
-    if (newerSave) throw new Error('请刷新网页以加载新版卡池');
+    const stored = readSave(true);
+    if (blockedSave) throw Object.assign(new Error(blockedSave),{saveMessage:blockedSave});
     save = stored ?? newGame(cards);
     const refreshed = refreshDailyBox(save, cards);
     if (refreshPool(save, cards) || refreshed || !stored) writeSave(save);

@@ -85,10 +85,21 @@ export function parseSave(serialized, cards) {
     const validCardList = list => Array.isArray(list) && list.length === PACK_SIZE && list.every(id => ids.has(id));
     if (save.version !== 1 || !Number.isSafeInteger(save.coins) || save.coins < 0 ||
         !Array.isArray(save.box) || save.box.length !== BOX_SIZE || !save.box.every(pack => validCardList(pack.cards)) ||
-        !save.owned || typeof save.owned !== 'object') return null;
-    if (save.pending && (!validCardList(save.pending.cards) || !Array.isArray(save.pending.revealed))) return null;
-    if (save.match && (!Array.isArray(save.match.player) || !Array.isArray(save.match.enemy) ||
-        save.match.player.length !== 3 || save.match.enemy.length !== 3 || !Array.isArray(save.match.records))) return null;
+        !save.owned || typeof save.owned !== 'object' || Array.isArray(save.owned) ||
+        !Object.entries(save.owned).every(([id,n]) => ids.has(id) && Number.isSafeInteger(n) && n >= 0)) return null;
+    if (save.pending) {
+      const {slot,cards:pack,revealed,receipt} = save.pending;
+      if (!Number.isInteger(slot) || !save.box[slot] || !validCardList(pack) ||
+          !Array.isArray(revealed) || new Set(revealed).size !== revealed.length ||
+          !revealed.every(i => Number.isInteger(i) && i >= 0 && i < PACK_SIZE) ||
+          !receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return null;
+    }
+    if (save.match) {
+      const {player,enemy,turn,records} = save.match;
+      const team = list => Array.isArray(list) && list.length === 3 && list.every(id => ids.has(id));
+      if (!team(player) || !team(enemy) || !Number.isInteger(turn) || turn < 0 || turn > 6 ||
+          !Array.isArray(records) || records.length !== turn || !records.every(r => ids.has(r?.target))) return null;
+    }
     return save;
   } catch {
     return null;

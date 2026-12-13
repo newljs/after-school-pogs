@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>圆卡乱斗 · 放学后圆卡摊</title>
+  <meta name="theme-color" content="#102226">
+  <link rel="stylesheet" href="./battle/table.css?v=league-2">
+</head>
+<body>
+  <header>
+    <a href="./index.html" aria-label="返回圆卡摊"><span>‹</span> 圆卡摊</a>
+    <h1>圆卡乱斗</h1><small id="mode">九轮对战</small>
+    <nav>
+      <button data-act="sound" id="sound" aria-label="开启声音">静音</button>
+      <button data-act="help">玩法</button>
+      <button data-act="stats">战绩</button>
+      <button data-act="mode">练习</button>
+    </nav>
+  </header>
+  <div id="progress"></div>
+  <main id="play" aria-label="圆卡乱斗战场">正在铺开圆卡…</main>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <dialog id="rules">
+    <form method="dialog"><button>知道了</button></form>
+    <h2>九轮对战</h2>
+    <p>双方各有 20 点体力。击退对手全队赢下本轮，双方同时退场则平局。打满 12 拍先比存活数，再比剩余生命。体力归零即输，打满 9 轮则体力高者赢。</p>
+    <p>前 4 轮输家扣 1 加对方存活数，最多 4 点。第 5、6 轮改为 2 加存活数，最多 6 点。最后 3 轮改为 3 加存活数，最多 7 点。平局不扣。</p>
+    <h3>① 购买与合成</h3>
+    <p>开局 5 战币。点卡购买，再点空位上场。前三张可一键买入布阵。三张同名同阶卡自动升阶，二阶基础攻命为 1.5 倍，三阶为 2.6 倍，向下取整。选中卡可原价出售。还有空位时，商店会用绿色标出该卡上场能激活的羁绊。</p>
+    <p>前三轮换牌花 2 战币，之后花 3 战币。余额留到下轮。正式局换牌后不能撤回之前的操作。第 4、7 轮开店时，若有两张同名一阶卡，会优先提供其中一组的第三张，双方规则相同。</p>
+    <p>前四轮每轮发 5 战币，此后发 6。每两轮多一个上场位，从 3 张增至 6 张。角色在下轮满血归位，保留阶级。</p>
+    <h3>② 调整阵型</h3>
+    <p>点自己的圆卡，再点另一格移动或换位，也能直接拖动。每拍同时出手，先打同路前排，再打后排。空路会转向最近的敌人。橙色是攻击，绿色是生命，蓝色是护盾。</p>
+    <h3>③ 埋下伏击</h3>
+    <p>选伏击卡，再点要保护的路。前两轮可盖一张，之后最多两张，每路限一张。点已盖的卡可收回。每轮重新抽三选。红圈卡背是对手的伏击。</p>
+    <h3>④ 开战与复盘</h3>
+    <p>开战后可暂停、逐拍看、加速或跳到结果。正式局开战即锁定本轮结果，自动保存。今日首次赢下整局得 1 枚零花钱。上阵不消耗收藏。</p>
+    <h3>单轮练习</h3>
+    <p>点「练习」切换到固定战局。试试合成坚果，或把地雷放左路、生菜放中路。练习换牌只花 2 战币，可以撤销。原题的三项挑战可分次达成，星星保留至刷新或关闭本页。练习不发奖，不影响正式局。</p>
+    <p>键盘方向键或手柄十字键选卡，回车或 A 确认，Esc 或 B 取消。手柄 Y 执行金色按钮，X 撤销或暂停，Start 查看玩法。</p>
+    <div id="bond-list"></div>
+  </dialog>
+  <div role="status" aria-live="polite" id="toast" hidden></div>
+  <script type="module" src="./battle/table.mjs?v=league-2"></script>
+</body>
+</html>

@@ -1,0 +1,653 @@
+{
+  "assets": {
+    "total": 117,
+    "uniqueIds": 117,
+    "uniqueNames": 117,
+    "tiers": {
+      "经典": 60,
+      "稀有": 34,
+      "究极": 15,
+      "黑金": 6,
+      "勇士": 2
+    },
+    "missing": [],
+    "combat": 24
+  },
+  "packs": {
+    "ordinaryPacks": 80000,
+    "counts": {
+      "经典": 256104,
+      "稀有": 119620,
+      "究极": 16175,
+      "黑金": 6505,
+      "勇士": 1596
+    },
+    "highPct": 9.896,
+    "duplicatesPct": 7.929,
+    "noChampionBoxPct": 45.15,
+    "meanKindsByPack": {
+      "1": 5,
+      "3": 14.184,
+      "10": 40.174,
+      "40": 90.999,
+      "80": 107.428,
+      "120": 112.078,
+      "200": 115.336
+    },
+    "fullAlbumPacks": {
+      "p10": 183,
+      "median": 276,
+      "p90": 420,
+      "censored": 0
+    }
+  },
+  "arena": {
+    "cpuFlipPct": 59.662,
+    "radiusUniformTimePct": {
+      "1": [
+        10,
+        10
+      ],
+      "0.55": [
+        0,
+        0
+      ],
+      "0.6": [
+        10,
+        10
+      ],
+      "0.7": [
+        10,
+        10
+      ],
+      "0.78": [
+        14.26,
+        29.92
+      ],
+      "0.86": [
+        36,
+        36
+      ],
+      "0.95": [
+        10,
+        21.92
+      ],
+      "1.1": [
+        10,
+        10
+      ],
+      "1.15": [
+        0,
+        0
+      ]
+    }
+  },
+  "practice": {
+    "hold": {
+      "lossDrawWin": [
+        11,
+        7,
+        10
+      ],
+      "best": 1,
+      "solutions": 10
+    },
+    "merge": {
+      "lossDrawWin": [
+        0,
+        0,
+        28
+      ],
+      "best": 4,
+      "solutions": 1
+    }
+  },
+  "games": {
+    "rookie_idle": {
+      "games": 1000,
+      "lossDrawWin": [
+        1000,
+        0,
+        0
+      ],
+      "winPct": 0,
+      "rounds": 5677,
+      "meanRounds": 5.677,
+      "ninthPct": 0,
+      "animationSec": 29.831,
+      "meanBeats": 3.798,
+      "capPct": 0,
+      "meanCoins": 27.062,
+      "botCoins": 19.86,
+      "botShortPct": 2.061,
+      "twoByFivePct": 0,
+      "reachFive": 1000,
+      "rank3": 0,
+      "rank2": 0,
+      "winR1": 124,
+      "leadR3": 43,
+      "winAfterLeading": 0
+    },
+    "rookie_shop": {
+      "games": 1000,
+      "lossDrawWin": [
+        419,
+        6,
+        575
+      ],
+      "winPct": 57.5,
+      "rounds": 7760,
+      "meanRounds": 7.76,
+      "ninthPct": 35.3,
+      "animationSec": 57.464,
+      "meanBeats": 5.237,
+      "capPct": 0.116,
+      "meanCoins": 26.204,
+      "botCoins": 28.299,
+      "botShortPct": 2.281,
+      "twoByFivePct": 91.5,
+      "reachFive": 1000,
+      "rank3": 0,
+      "rank2": 962,
+      "winR1": 124,
+      "leadR3": 340,
+      "winAfterLeading": 77.647
+    },
+    "rookie_cover": {
+      "games": 1000,
+      "lossDrawWin": [
+        222,
+        11,
+        767
+      ],
+      "winPct": 76.7,
+      "rounds": 7539,
+      "meanRounds": 7.539,
+      "ninthPct": 29.5,
+      "animationSec": 56.464,
+      "meanBeats": 5.173,
+      "capPct": 0.172,
+      "meanCoins": 25.346,
+      "botCoins": 27.319,
+      "botShortPct": 2.149,
+      "twoByFivePct": 91.5,
+      "reachFive": 1000,
+      "rank3": 0,
+      "rank2": 977,
+      "winR1": 439,
+      "leadR3": 665,
+      "winAfterLeading": 84.511,
+      "rightEmptyR1": 1000,
+      "unchangedR2": 1000,
+      "samePlayerPct": 37.192,
+      "noTrapChangePct": 23.889,
+      "swapChangePct": 29.513
+    },
+    "rookie_refresh": {
+      "games": 1000,
+      "lossDrawWin": [
+        22,
+        2,
+        976
+      ],
+      "winPct": 97.6,
+      "rounds": 6604,
+      "meanRounds": 6.604,
+      "ninthPct": 7,
+      "animationSec": 45.253,
+      "meanBeats": 4.747,
+      "capPct": 0.045,
+      "meanCoins": 6.231,
+      "botCoins": 23.437,
+      "botShortPct": 2.18,
+      "twoByFivePct": 99.8,
+      "reachFive": 1000,
+      "rank3": 1,
+      "rank2": 1000,
+      "winR1": 439,
+      "leadR3": 857,
+      "winAfterLeading": 98.016
+    },
+    "standard_idle": {
+      "games": 1000,
+      "lossDrawWin": [
+        1000,
+        0,
+        0
+      ],
+      "winPct": 0,
+      "rounds": 5847,
+      "meanRounds": 5.847,
+      "ninthPct": 0,
+      "animationSec": 27.515,
+      "meanBeats": 3.369,
+      "capPct": 0,
+      "meanCoins": 28.082,
+      "botCoins": 19.795,
+      "botShortPct": 5.387,
+      "twoByFivePct": 0,
+      "reachFive": 1000,
+      "rank3": 0,
+      "rank2": 0,
+      "winR1": 0,
+      "leadR3": 0,
+      "winAfterLeading": null
+    },
+    "standard_shop": {
+      "games": 1000,
+      "lossDrawWin": [
+        842,
+        10,
+        148
+      ],
+      "winPct": 14.8,
+      "rounds": 7582,
+      "meanRounds": 7.582,
+      "ninthPct": 30.9,
+      "animationSec": 50.472,
+      "meanBeats": 4.765,
+      "capPct": 0.026,
+      "meanCoins": 25.777,
+      "botCoins": 22.624,
+      "botShortPct": 4.972,
+      "twoByFivePct": 91.5,
+      "reachFive": 1000,
+      "rank3": 0,
+      "rank2": 953,
+      "winR1": 0,
+      "leadR3": 197,
+      "winAfterLeading": 31.472
+    },
+    "standard_cover": {
+      "games": 1000,
+      "lossDrawWin": [
+        650,
+        16,
+        334
+      ],
+      "winPct": 33.4,
+      "rounds": 7875,
+      "meanRounds": 7.875,
+      "ninthPct": 38.1,
+      "animationSec": 54.755,
+      "meanBeats": 4.857,
+      "capPct": 0.013,
+      "meanCoins": 26.685,
+      "botCoins": 23.013,
+      "botShortPct": 4.825,
+      "twoByFivePct": 91.5,
+      "reachFive": 1000,
+      "rank3": 0,
+      "rank2": 966,
+      "winR1": 382,
+      "leadR3": 486,
+      "winAfterLeading": 49.794,
+      "rightEmptyR1": 1000,
+      "unchangedR2": 1000,
+      "samePlayerPct": 38.138,
+      "noTrapChangePct": 22.552,
+      "swapChangePct": 29.003
+    },
+    "standard_refresh": {
+      "games": 1000,
+      "lossDrawWin": [
+        184,
+        16,
+        800
+      ],
+      "winPct": 80,
+      "rounds": 7426,
+      "meanRounds": 7.426,
+      "ninthPct": 26.9,
+      "animationSec": 50.57,
+      "meanBeats": 4.767,
+      "capPct": 0.027,
+      "meanCoins": 6.985,
+      "botCoins": 22.369,
+      "botShortPct": 4.875,
+      "twoByFivePct": 99.8,
+      "reachFive": 1000,
+      "rank3": 3,
+      "rank2": 1000,
+      "winR1": 382,
+      "leadR3": 772,
+      "winAfterLeading": 83.42
+    }
+  },
+  "triggers": {
+    "p-10": {
+      "placed": 4349,
+      "used": 3425,
+      "modified": 620,
+      "better": 618
+    },
+    "table-09": {
+      "placed": 4493,
+      "used": 2060,
+      "modified": 220,
+      "better": 219
+    },
+    "p-11": {
+      "placed": 4460,
+      "used": 4124,
+      "modified": 866,
+      "better": 861
+    },
+    "p-6": {
+      "placed": 4460,
+      "used": 4460,
+      "modified": 523,
+      "better": 504
+    },
+    "p-15": {
+      "placed": 4586,
+      "used": 4582,
+      "modified": 698,
+      "better": 696
+    },
+    "p-4": {
+      "placed": 4480,
+      "used": 4474,
+      "modified": 805,
+      "better": 803
+    }
+  },
+  "synergy": {
+    "射手": 3426,
+    "守卫": 2082,
+    "斗士": 3201,
+    "神秘埃及": 1124,
+    "海盗港湾": 70,
+    "辅助": 97
+  },
+  "common": {
+    "z-2": 9205,
+    "table-02": 9853,
+    "peashooter": 18040,
+    "p-27": 679,
+    "z-3": 775,
+    "p-13": 1640,
+    "p-29": 1632,
+    "z-4": 614,
+    "table-07": 9304,
+    "z-20": 621,
+    "p-23": 1482,
+    "z-1": 8973,
+    "small-classic-01": 672,
+    "z-212": 1607,
+    "p-19": 1523,
+    "z-28": 1259,
+    "p-9": 565,
+    "sunflower": 63
+  },
+  "botUsage": {
+    "rookie:z-2": 4547,
+    "rookie:table-02": 4357,
+    "rookie:peashooter": 7973,
+    "rookie:z-1": 4531,
+    "rookie:z-3": 758,
+    "rookie:p-9": 731,
+    "rookie:z-20": 885,
+    "rookie:p-27": 817,
+    "rookie:table-07": 4165,
+    "rookie:z-4": 589,
+    "rookie:sunflower": 450,
+    "rookie:z-212": 443,
+    "rookie:p-23": 408,
+    "rookie:p-19": 467,
+    "rookie:p-29": 470,
+    "rookie:small-classic-01": 659,
+    "rookie:p-13": 383,
+    "rookie:z-28": 462,
+    "standard:table-02": 3648,
+    "standard:z-2": 3609,
+    "standard:peashooter": 6350,
+    "standard:p-29": 2089,
+    "standard:z-28": 2546,
+    "standard:z-3": 1428,
+    "standard:z-212": 2731,
+    "standard:p-23": 606,
+    "standard:z-1": 3215,
+    "standard:p-9": 1844,
+    "standard:p-19": 1089,
+    "standard:z-20": 2154,
+    "standard:small-classic-01": 110,
+    "standard:table-07": 3078,
+    "standard:p-13": 54,
+    "standard:p-27": 316
+  },
+  "duel": {
+    "坚果": [
+      1,
+      73.1,
+      33.2,
+      53.15
+    ],
+    "路障僵尸": [
+      1,
+      67.1,
+      55.2,
+      61.15
+    ],
+    "农夫僵尸": [
+      1,
+      49.5,
+      75.9,
+      62.7
+    ],
+    "普通僵尸": [
+      1,
+      57.4,
+      58.3,
+      57.85
+    ],
+    "豌豆射手": [
+      1,
+      35.1,
+      67.1,
+      51.1
+    ],
+    "向日葵": [
+      1,
+      17.8,
+      10.3,
+      14.05
+    ],
+    "铁桶僵尸": [
+      2,
+      77,
+      34.7,
+      55.85
+    ],
+    "菜问": [
+      2,
+      68.2,
+      74,
+      71.1
+    ],
+    "海盗僵尸": [
+      2,
+      57.7,
+      89,
+      73.35
+    ],
+    "玉米投手": [
+      2,
+      28.6,
+      38,
+      33.3
+    ],
+    "双重射手": [
+      2,
+      32.3,
+      53.6,
+      42.95
+    ],
+    "旗帜僵尸": [
+      2,
+      36.2,
+      10.7,
+      23.45
+    ],
+    "高坚果": [
+      3,
+      84,
+      22,
+      53
+    ],
+    "全明星僵尸": [
+      3,
+      76.8,
+      83.9,
+      80.35
+    ],
+    "海盗船长僵尸": [
+      3,
+      60.8,
+      79.4,
+      70.1
+    ],
+    "寒冰射手": [
+      3,
+      30.6,
+      49.6,
+      40.1
+    ],
+    "椰子加农炮": [
+      3,
+      28.1,
+      47.4,
+      37.75
+    ],
+    "能量花": [
+      3,
+      19.7,
+      17.7,
+      18.7
+    ]
+  },
+  "reroll": {
+    "rookie": {
+      "pass": {
+        "n": 2676,
+        "better": 0,
+        "worse": 0
+      },
+      "upgrade": {
+        "n": 1580,
+        "better": 423,
+        "worse": 5
+      },
+      "reserve": {
+        "n": 921,
+        "better": 0,
+        "worse": 0
+      }
+    },
+    "standard": {
+      "pass": {
+        "n": 3206,
+        "better": 0,
+        "worse": 0
+      },
+      "upgrade": {
+        "n": 1740,
+        "better": 656,
+        "worse": 8
+      },
+      "reserve": {
+        "n": 1033,
+        "better": 0,
+        "worse": 0
+      }
+    }
+  },
+  "first": {
+    "rookie": {
+      "default": [
+        689,
+        187,
+        124
+      ],
+      "leftRight": [
+        617,
+        260,
+        123
+      ],
+      "pushLeft": [
+        484,
+        411,
+        105
+      ],
+      "pushRight": [
+        276,
+        242,
+        482
+      ],
+      "allFront": [
+        642,
+        76,
+        282
+      ]
+    },
+    "standard": {
+      "default": [
+        897,
+        103,
+        0
+      ],
+      "leftRight": [
+        897,
+        103,
+        0
+      ],
+      "pushLeft": [
+        649,
+        186,
+        165
+      ],
+      "pushRight": [
+        0,
+        296,
+        704
+      ],
+      "allFront": [
+        884,
+        116,
+        0
+      ]
+    }
+  },
+  "upgrade": {
+    "坚果": [
+      496,
+      195,
+      309
+    ],
+    "路障僵尸": [
+      293,
+      190,
+      517
+    ],
+    "农夫僵尸": [
+      57,
+      853,
+      90
+    ],
+    "普通僵尸": [
+      40,
+      817,
+      143
+    ],
+    "豌豆射手": [
+      42,
+      244,
+      714
+    ],
+    "向日葵": [
+      932,
+      1,
+      67
+    ]
+  }
+}
