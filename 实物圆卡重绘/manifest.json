@@ -1601,6 +1601,32 @@
       "series": "功夫、未来和海滩",
       "reference": "https://game.talkweb.com.cn/books?type=11",
       "world": "巨浪沙滩"
+    },
+    {
+      "id": "official-dandelion-01",
+      "name": "蒲公英",
+      "tier": "经典",
+      "stars": 4,
+      "attack": 59000,
+      "defense": 52000,
+      "displayScale": 1,
+      "file": "扩展卡面/蒲公英.png",
+      "source": "ImageGen 重绘",
+      "faction": "植物",
+      "world": "其他主题"
+    },
+    {
+      "id": "official-coffee-bean-01",
+      "name": "咖啡豆",
+      "tier": "经典",
+      "stars": 4,
+      "attack": 59000,
+      "defense": 52000,
+      "displayScale": 1,
+      "file": "扩展卡面/咖啡豆.png",
+      "source": "ImageGen 重绘",
+      "faction": "植物",
+      "world": "其他主题"
     }
   ],
   "packaging": [
