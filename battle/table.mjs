@@ -2,7 +2,7 @@ import {roles,traps,bonds,lanes,setup,rulesFor,buy,deploy,cover,prepare,battle,t
 import {createGameAudio} from '../game-audio.mjs';
 import {bindControls,focusSelector} from './controls.mjs';
 
-import {startGame, nextRound, opening, fillBench, sell, valueOf, refreshPrice, reroll, settle} from './match.mjs';
+import {startGame, nextRound, opening, fillBench, sell, valueOf, refreshPrice, reroll, settle, levels} from './match.mjs';
 import {createStore, recordRound} from './save.mjs';
 import {shopDay} from '../game-state.mjs';
 
@@ -15,7 +15,7 @@ let pick = null, armed = null, panel = 'shop', sound = false, table = 1;
 const badges=new Set();
 const goals=['赢下本轮','留 3 币取胜','存活≥3张'];
 let warnedRoll=false;
-let run = null, pos = 0, playing = false, speed = 1, timer, toastTimer, previous, comparison;
+let run = null, pos = 0, playing = false, speed = 1, timer, toastTimer, previous, comparison, celebrated = false;
 const sides = ['我方','对手'];
 const team = i => sides[Number(i>=6)];
 const name = id => cards[id].name;
@@ -42,7 +42,8 @@ const limits=()=>rulesFor(game.round);
 const currentLife=()=>practice?[18,17]:(run && pos!==run.frames.length ? game.records.at(-2)?.hp??[20,20] : game.hp);
 const full=()=>playingCount()===limits().limit;
 const fresh=()=>!practice && game.round===1 && !game.slots.some(Boolean) && game.coins===5;
-const difficulty=()=>game.level==='standard'?'标准':'新手';
+const difficulty=()=>levels[game.level]?.label ?? '新手';
+const stars=key=>'★'.repeat(levels[key].stars)+'☆'.repeat(4-levels[key].stars);
 const outcome=g=>['整局落败','整局平局','整局胜利'][g.result+1];
 const saveGame=()=>{
   if (practice) return;
@@ -66,9 +67,13 @@ function showStats() {
     ${practice?btn('mode','返回正式对战','primary'):game.phase==='done'?btn('another','再来一局','primary'):btn('retire','认输并结束本局','retire')}`);
 }
 function selectLevel() {
-  showSheet('选择对手', '<p>双方从 20 点体力开始，使用相同的商店概率和战币收入。</p>'+
-    btn('level-rookie','新手 · 小明<small>优先补齐阵容，后期偶尔刷新找合成。</small>','choice')+
-    btn('level-standard','标准 · 小明<small>会刷新商店追合成，并根据你上一轮的站位调整防线。</small>','choice'));
+  const picks=Object.keys(levels).map(key=>{
+    const cfg=levels[key];
+    const tag=game.level===key?'<em>当前</em>':'';
+    return btn('level-'+key,cfg.label+' <span class="stars">'+stars(key)+'</span>'+tag+
+      '<small>'+cfg.note+'</small>','choice'+(game.level===key?' picked':''));
+  }).join('');
+  showSheet('选择对手 · 小明', '<p>双方都从 20 点体力开始，商店概率相同。难度越高，小明越会囤币、凑对升阶和读你的站位。</p>'+picks);
 }
 function showProgress() {
   document.querySelector('#mode').textContent=practice?'单轮练习':'九轮对战';
@@ -99,6 +104,7 @@ function enterFormal(newLevel,opener) {
   if (game.phase!=='prep') {
     run=battle(game,cards);
     pos=run.frames.length;
+    celebrated=true;
     comparison=comparePlan();
   }
   draw();
@@ -163,7 +169,7 @@ function officialAction(key) {
   else if (key==='close') stopSheet();
   else if (key==='mode') switchMode();
   else if (key==='level'||key==='another') selectLevel();
-  else if (key==='level-rookie'||key==='level-standard') {
+  else if (key.startsWith('level-') && levels[key.slice(6)]) {
     const level=key.slice(6);
     if (game.phase==='done') enterFormal(level);
     else if (fresh() && game.level!==level) enterFormal(level,game);
@@ -360,7 +366,7 @@ function replay() {
 function draw() {
   const focus=focusSelector();
   showProgress();
-  root.className = (run?'watch':'edit')+' tab-'+panel;
+  root.className = (run?'watch':'edit')+' tab-'+panel+' lv-'+(game.level||'practice');
   root.innerHTML = board()+(run?replay():prep())+
     (practice?'<div class="foot"><span>第 '+table+' 桌 · 仅练习</span>'+btn('reset','重置')+btn('shuffle',table===1?'换桌挑战 ↻':'回到原题 ↻')+'</div>':
       '<div class="foot"><span>'+(store.offline?'临时对局 · 刷新会丢失进度':'自动存档 · 不消耗收藏')+'</span>'+btn('catalog','卡牌图鉴 · 24 张')+'</div>');
@@ -435,73 +441,236 @@ function review(n) {
   pause();
   pos=Math.max(0,Math.min(n,run.frames.length));
   draw();
+  if (run && pos===run.frames.length && !celebrated) {
+    celebrated=true;
+    finishFx();
+  }
 }
-function animateBeat(f) {
+const NS='http://www.w3.org/2000/svg';
+// Board-relative centre of a slot, used by every combat effect.
+function boardPoint(boardEl,i) {
+  const el=boardEl.querySelector('[data-cell="'+i+'"] .disc');
+  if (!el) return null;
+  const r=el.getBoundingClientRect(), b=boardEl.getBoundingClientRect();
+  return {x:r.left+r.width/2-b.left, y:r.top+r.height/2-b.top, size:r.width};
+}
+function burst(boardEl,p,color,count=8,reach=30,life=260) {
+  for (let n=0;n<count;n++) {
+    const dot=document.createElement('i');
+    dot.className='spark';
+    dot.style.background=color;
+    dot.style.color=color;
+    dot.style.left=p.x+'px';
+    dot.style.top=p.y+'px';
+    boardEl.append(dot);
+    const angle=Math.PI*2*n/count+.35;
+    const dist=reach*(.45+((n*7)%10)/10*.75);
+    dot.animate([
+      {transform:'translate(-50%,-50%) scale(1)',opacity:1},
+      {transform:'translate(calc(-50% + '+Math.cos(angle)*dist+'px), calc(-50% + '+Math.sin(angle)*dist+'px)) scale(.15)',opacity:0}
+    ],{duration:life,easing:'cubic-bezier(.2,.7,.3,1)',fill:'forwards'}).finished.then(()=>dot.remove(),()=>{});
+  }
+}
+function ringFx(layer,p,color,r0,r1,width=3,dur=300) {
+  const c=document.createElementNS(NS,'circle');
+  c.setAttribute('cx',p.x);
+  c.setAttribute('cy',p.y);
+  c.setAttribute('r',r1);
+  c.setAttribute('class','ring');
+  c.setAttribute('stroke',color);
+  c.setAttribute('stroke-width',width);
+  layer.append(c);
+  c.animate([{transform:'scale('+(r0/r1)+')',opacity:.95},{transform:'scale(1)',opacity:0}],
+    {duration:dur,easing:'ease-out',fill:'forwards'}).finished.then(()=>c.remove(),()=>{});
+}
+// 射手飞卡、斗士挥砍、守卫盾撞、辅助撒光：按角色职业区分攻击表现。
+function beatFx(f) {
   const boardEl=root.querySelector('#board');
-  const rect=boardEl.getBoundingClientRect();
-  const center=i=>{
-    const r=boardEl.querySelector('[data-cell="'+i+'"] .disc').getBoundingClientRect();
-    return [r.left+r.width/2-rect.left, r.top+r.height/2-rect.top];
-  };
-  const layer=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  if (!boardEl || reduced.matches) return;
+  const layer=document.createElementNS(NS,'svg');
   layer.classList.add('trails');
   boardEl.append(layer);
-  for (const hit of f.hits) {
-    const [x,y]=center(hit.from), [tx,ty]=center(hit.to);
-    const path=document.createElementNS(layer.namespaceURI,'path');
-    const dx=tx-x,dy=ty-y;
-    path.setAttribute('d','M '+x+' '+y+' Q '+((x+tx)/2+Math.sign(dy)*26)+' '+(y+ty)/2+' '+tx+' '+ty);
-    path.setAttribute('stroke',hit.cancel?'#84eafe':hit.from<6?'#ffe39b':'#ff9276');
-    path.setAttribute('pathLength','100');
+  const T=340/speed;
+  const slash=(p,dx,dy,color,power)=>{
+    const len=26+Math.min(power,10)*2;
+    const a=Math.atan2(dy,dx)-Math.PI/2;
+    const x1=p.x+Math.cos(a)*len, y1=p.y+Math.sin(a)*len;
+    const x2=p.x-Math.cos(a)*len, y2=p.y-Math.sin(a)*len;
+    const path=document.createElementNS(NS,'path');
+    path.setAttribute('d','M '+x1+' '+y1+' A '+len+' '+len+' 0 0 1 '+x2+' '+y2);
+    path.setAttribute('class','slash');
+    path.setAttribute('stroke',color);
     layer.append(path);
-    path.animate([{strokeDashoffset:30},{strokeDashoffset:-100}],{duration:360/speed});
-    boardEl.querySelector('[data-cell="'+hit.from+'"] .disc').animate([
-      {transform:'translate(0,0)'},{transform:'translate('+dx*.19+'px,'+dy*.19+'px) scale(1.08)'},{transform:'translate(0,0)'}
-    ],{duration:360/speed});
+    path.animate([{opacity:0,strokeWidth:2},{opacity:1,strokeWidth:6+power*.4,offset:.35},{opacity:0,strokeWidth:1}],
+      {duration:T*.8,easing:'ease-out',fill:'forwards'}).finished.then(()=>path.remove(),()=>{});
+  };
+  for (const hit of f.hits) {
+    const a=boardPoint(boardEl,hit.from), b=boardPoint(boardEl,hit.to);
+    if (!a || !b) continue;
+    const u=f.units[hit.from], job=roles[u.id][1];
+    const dx=b.x-a.x, dy=b.y-a.y, dist=Math.hypot(dx,dy)||1;
+    if (hit.cancel) { ringFx(layer,b,'#84eafe',b.size*.2,b.size*.85,4,T); continue; }
+    if (job==='射手') {
+      const dart=document.createElement('img');
+      dart.className='shot';
+      dart.src=cards[u.id].src;
+      dart.alt='';
+      dart.style.left=a.x+'px';
+      dart.style.top=a.y+'px';
+      boardEl.append(dart);
+      dart.animate([
+        {transform:'translate(-50%,-50%) scale(.55) rotate(0deg)',opacity:.2},
+        {transform:'translate(-50%,-50%) translate('+dx*.55+'px,'+(dy*.55-14)+'px) scale(.92) rotate(190deg)',opacity:1,offset:.55},
+        {transform:'translate(-50%,-50%) translate('+dx+'px,'+dy+'px) scale(.72) rotate(360deg)',opacity:1}
+      ],{duration:T*.62,easing:'cubic-bezier(.35,.6,.4,1)'}).finished.then(()=>{
+        dart.remove();
+        burst(boardEl,b,'#ffe9b0',11,38,250);
+      },()=>{});
+      continue;
+    }
+    if (job==='斗士') {
+      const disc=boardEl.querySelector('[data-cell="'+hit.from+'"] .disc');
+      const lunge=Math.min(30,dist*.4);
+      disc?.animate([{transform:'translate(0,0)'},
+        {transform:'translate('+dx/dist*lunge+'px,'+dy/dist*lunge+'px)'},
+        {transform:'translate(0,0)'}],{duration:T*.7,easing:'ease-in-out'});
+      slash(b,dx,dy,hit.amount>=8?'#fff3c4':'#ffd08a',hit.amount);
+      burst(boardEl,b,'#ffcf8a',7,28,230);
+      continue;
+    }
+    if (job==='守卫') {
+      const disc=boardEl.querySelector('[data-cell="'+hit.from+'"] .disc');
+      const lunge=Math.min(14,dist*.2);
+      disc?.animate([{transform:'translate(0,0)'},
+        {transform:'translate('+dx/dist*lunge+'px,'+dy/dist*lunge+'px)'},
+        {transform:'translate(0,0)'}],{duration:T*.5,easing:'ease-out'});
+      ringFx(layer,b,'#cbe9a6',b.size*.28,b.size*.92,4,T*.8);
+      burst(boardEl,b,'#d9f0b8',6,24,220);
+      continue;
+    }
+    burst(boardEl,b,'#b7f0d0',8,26,300);
+    ringFx(layer,b,'#b7f0d0',b.size*.24,b.size*.62,2,T*.9);
   }
+}
+function chip(cell,cls,text,life,lift) {
+  const el=document.createElement('b');
+  el.className='damage '+cls;
+  el.textContent=text;
+  cell.append(el);
+  el.animate([
+    {opacity:1,transform:'translateY(0) scale(.72)'},
+    {opacity:1,transform:'translateY(-9px) scale(1.06)',offset:.42},
+    {opacity:0,transform:'translateY(-'+lift+'px) scale(1)'}
+  ],{duration:life,easing:'ease-out',fill:'forwards'}).finished.then(()=>el.remove(),()=>{});
 }
 function impact(f) {
   audio.effect(f.flips.length?'flip':'hit');
   if (reduced.matches) return;
+  const boardEl=root.querySelector('#board');
+  if (!boardEl) return;
+  let total=0, heavy=false;
   for (let i=0;i<12;i++) {
-    if (!f.loss[i]) continue;
+    const raw=f.loss[i]||0;
+    if (!raw) continue;
     const cell=root.querySelector('[data-cell="'+i+'"]');
-    const dmg=document.createElement('b');
-    dmg.className='damage';
-    dmg.textContent='−'+f.loss[i];
-    cell.append(dmg);
-    dmg.animate([{opacity:1},{opacity:1,offset:.52},{opacity:0,transform:'translateY(-32px)'}],{duration:790/speed,fill:'forwards'});
-    if (!f.units[i].hp) {
+    if (!cell) continue;
+    const blocked=f.absorb?.[i]||0;
+    const hp=Math.max(0,raw-blocked);
+    total+=raw;
+    if (raw>=8) heavy=true;
+    if (blocked) chip(cell,'dmg-shield','盾 −'+blocked,620/speed,24);
+    if (hp) chip(cell,hp>=8?'dmg-crit':'dmg-hp','−'+hp,hp>=8?900/speed:780/speed,hp>=8?44:32);
+    const flash=document.createElement('i');
+    flash.className='flash';
+    cell.append(flash);
+    flash.animate([{opacity:.7,transform:'scale(.5)'},{opacity:0,transform:'scale(1.22)'}],
+      {duration:300/speed,easing:'ease-out'}).finished.then(()=>flash.remove(),()=>{});
+    cell.querySelector('.disc')?.animate([
+      {transform:'translate(0,0) scale(1)'},
+      {transform:'translate(-2.5px,2px) scale(.93)'},
+      {transform:'translate(0,0) scale(1)'}
+    ],{duration:240/speed,easing:'ease-out'});
+    if (!f.units[i]?.hp) {
       const ghost=document.createElement('div');
       ghost.className='faint';
       ghost.innerHTML=image(null);
       cell.append(ghost);
       ghost.animate([{transform:'rotateY(90deg)'},{transform:'rotateY(0deg)',opacity:1,offset:.45},
-        {transform:'translateX(20px) rotate(24deg)',opacity:0}],{duration:680/speed,fill:'forwards'});
+        {transform:'translateX(26px) rotate(28deg) translateY(18px)',opacity:0}],
+        {duration:680/speed,fill:'forwards'}).finished.then(()=>ghost.remove(),()=>{});
+      cell.querySelector('.disc')?.animate([{filter:'grayscale(0) brightness(1.7)'},
+        {filter:'grayscale(1) brightness(.55)'}],{duration:620/speed,fill:'forwards'});
+      const p=boardPoint(boardEl,i);
+      if (p) burst(boardEl,p,'#ffd9a0',13,40,360);
     } else {
-      cell.querySelector('img').animate([{filter:'brightness(2)'},{filter:'brightness(1)'}],{duration:300/speed});
+      cell.querySelector('img')?.animate([{filter:'brightness(2.2) saturate(.5)'},{filter:'brightness(1)'}],
+        {duration:320/speed});
     }
+  }
+  for (const heal of f.heals||[]) {
+    const cell=root.querySelector('[data-cell="'+heal.to+'"]');
+    if (!cell) continue;
+    chip(cell,'dmg-heal','+'+heal.amount,920/speed,40);
+    const p=boardPoint(boardEl,heal.to);
+    if (p) burst(boardEl,{x:p.x,y:p.y+p.size*.22},'#a8f0bf',6,22,420);
+  }
+  for (const gain of f.shields||[]) {
+    const cell=root.querySelector('[data-cell="'+gain.to+'"]');
+    if (cell) chip(cell,'dmg-gain','盾 +'+gain.amount,760/speed,30);
   }
   for(const flip of f.flips) {
     const el=root.querySelector('[data-lane="'+flip.k%3+'"] '+(flip.k<3?'.trap':'.their'));
-    el?.animate([{transform:'rotateY(90deg)'},{transform:'scale(1.3)',filter:'brightness(2)'},{transform:'scale(1)'}],{duration:650/speed});
+    el?.animate([{transform:'rotateY(90deg)'},{transform:'scale(1.3)',filter:'brightness(2)'},{transform:'scale(1)'}],
+      {duration:650/speed});
   }
+  if (heavy || total>=14) {
+    const amp=Math.min(9,4+Math.floor(total/6));
+    boardEl.animate([{transform:'translate(0,0)'},{transform:'translate('+amp+'px,'+(-amp/2)+'px)'},
+      {transform:'translate('+(-amp)+'px,'+(amp/2)+'px)'},{transform:'translate(0,0)'}],
+      {duration:280/speed,easing:'ease-out'});
+  }
+}
+// 一轮结束时给胜方圆卡一次集体闪光，输方压暗。
+function finishFx() {
+  if (!run) return;
+  audio.effect(run.winner>0?'perfect':'land');
+  if (reduced.matches || !run.winner) return;
+  const boardEl=root.querySelector('#board');
+  if (!boardEl) return;
+  const winning=run.winner>0?0:1;
+  run.teams[winning].forEach((u,n)=>{
+    root.querySelector('[data-cell="'+u.i+'"] .disc')?.animate([
+      {transform:'scale(1)',filter:'brightness(1)'},
+      {transform:'scale(1.13)',filter:'brightness(1.55)',offset:.45},
+      {transform:'scale(1)',filter:'brightness(1)'}
+    ],{duration:620,delay:n*70,easing:'ease-out'});
+  });
+  const sweep=document.createElement('div');
+  sweep.className='sweep';
+  boardEl.append(sweep);
+  sweep.animate([{opacity:0,transform:'translateX(-55%)'},{opacity:.55,offset:.45},{opacity:0,transform:'translateX(55%)'}],
+    {duration:900,fill:'forwards'}).finished.then(()=>sweep.remove(),()=>{});
+  if (run.winner<0) boardEl.animate([{filter:'grayscale(0)'},{filter:'grayscale(.55)'}],{duration:600,fill:'forwards'});
 }
 function advance() {
   const f=run.frames[pos];
-  if (!reduced.matches) animateBeat(f);
+  beatFx(f);
   timer=setTimeout(()=>{
     pos++;
     if (pos===run.frames.length) pause();
     draw();
     impact(f);
-    if (playing) timer=setTimeout(advance,(f.flips.length?1660:1030)/speed);
+    if (pos===run.frames.length && !celebrated) {
+      celebrated=true;
+      finishFx();
+    } else if (playing) timer=setTimeout(advance,(f.flips.length?1660:1030)/speed);
     else if (run.winner>0) audio.effect('perfect');
   },reduced.matches?40:360/speed);
 }
 function play() {
   if (pos===run.frames.length) pos=0;
   playing=true;
+  celebrated=false;
   draw();
   timer=setTimeout(advance,450/speed);
 }

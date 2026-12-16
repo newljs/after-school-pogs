@@ -184,6 +184,7 @@ export function battle(state,cards) {
   const start = snapshot(units);
   for (let beat=1; beat<=12 && living(units,0).length && living(units,1).length; beat++) {
     const hits = [], flips = [], log = [], loss = Array(12).fill(0);
+    const absorb = Array(12).fill(0), heals = [], shields = [];
     const alive = units.filter(u => u?.hp > 0);
     for (const u of alive) {
       const v = target(units,u.i), s = side(u.i);
@@ -235,6 +236,7 @@ export function battle(state,cards) {
     for (const u of alive) {
       const blocked = Math.min(loss[u.i],u.shield);
       u.shield -= blocked;
+      absorb[u.i] = blocked;
       u.hp = Math.max(0,u.hp-loss[u.i]+blocked);
       if (!u.hp) log.push(name(u)+'退场');
     }
@@ -243,14 +245,23 @@ export function battle(state,cards) {
       const weak = [...team].sort((a,b) => a.hp/a.max-b.hp/b.max)[0];
       for (const u of team) {
         if (u.id === 'sunflower' && beat%(legacy?3:2) === 0) {
-          weak.hp = Math.min(weak.max,weak.hp+(legacy?4:5));
+          const hp = Math.min(weak.max,weak.hp+(legacy?4:5));
+          if (hp > weak.hp) heals.push({to:weak.i,by:u.i,amount:hp-weak.hp});
+          weak.hp = hp;
           log.push(name(weak)+'受治疗');
         }
-        if (u.id === 'p-13' && beat%2 === 0) weak.shield += 5;
-        if (buffs[s].includes('辅助') && front(u.i) && beat%3 === 0) u.hp = Math.min(u.max,u.hp+3);
+        if (u.id === 'p-13' && beat%2 === 0) {
+          weak.shield += 5;
+          shields.push({to:weak.i,by:u.i,amount:5});
+        }
+        if (buffs[s].includes('辅助') && front(u.i) && beat%3 === 0) {
+          const hp = Math.min(u.max,u.hp+3);
+          if (hp > u.hp) heals.push({to:u.i,by:u.i,amount:hp-u.hp});
+          u.hp = hp;
+        }
       }
     }
-    frames.push({beat,hits,flips,loss,log,used:[...used],units:snapshot(units)});
+    frames.push({beat,hits,flips,loss,absorb,heals,shields,log,used:[...used],units:snapshot(units)});
   }
   const teams = [living(units,0),living(units,1)];
   const sum = t => t.reduce((n,u)=>n+u.hp,0);

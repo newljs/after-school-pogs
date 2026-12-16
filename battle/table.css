@@ -372,3 +372,33 @@ nav [data-act=mode] {color:var(--gold);background:#413522;border-color:#806742}
   .store .tools button {font-size:10px;width:29px}
   .lanes img {width:12px}
 }
+/* Combat effects: projectiles, slashes, rings, floating chips and the level tint */
+.shot {position:absolute;width:calc(var(--disc)*.62);z-index:5;pointer-events:none;
+  transform:translate(-50%,-50%);filter:drop-shadow(0 0 10px #ffd479) brightness(1.15) saturate(1.15)}
+.spark {position:absolute;display:block;width:9px;height:9px;border-radius:50%;z-index:5;
+  pointer-events:none;box-shadow:0 0 10px 1px currentColor;mix-blend-mode:screen;
+  transform:translate(-50%,-50%)}
+.slash {fill:none;stroke-linecap:round;stroke-width:8;
+  filter:drop-shadow(0 0 10px #ffb057) drop-shadow(0 1px 2px #40180a)}
+.ring {fill:none;transform-box:fill-box;transform-origin:center;stroke-width:5;
+  filter:drop-shadow(0 0 7px #0009) drop-shadow(0 0 5px currentColor)}
+.flash {position:absolute;inset:6% 14%;border-radius:50%;z-index:4;pointer-events:none;
+  background:radial-gradient(circle,#fff4cf8f,#ffb45e5c 46%,transparent 74%);mix-blend-mode:screen}
+.damage {top:16%;padding:0;border:0;background:none;letter-spacing:.5px;font-weight:900;
+  -webkit-text-stroke:3px #1b0a05;paint-order:stroke fill;
+  filter:drop-shadow(0 2px 4px #000b)}
+.damage.dmg-hp {color:#ffbe8e;font-size:30px}
+.damage.dmg-crit {color:#ffe9a8;font-size:41px;-webkit-text-stroke:3.5px #2a0c05;
+  filter:drop-shadow(0 0 10px #ff9a3d) drop-shadow(0 2px 4px #000c)}
+.damage.dmg-shield {top:2%;color:#a9e4ff;font-size:22px;-webkit-text-stroke:2.5px #04121c}
+.damage.dmg-gain {top:2%;color:#a9e4ff;font-size:22px;-webkit-text-stroke:2.5px #04121c}
+.damage.dmg-heal {top:2%;color:#a8f5bd;font-size:26px;-webkit-text-stroke:2.5px #04130a;
+  filter:drop-shadow(0 0 8px #3fd06e)}
+.sweep {position:absolute;inset:0;z-index:6;pointer-events:none;
+  background:linear-gradient(100deg,transparent 26%,#ffe6a3d0 50%,transparent 74%)}
+#board {will-change:transform}
+.lv-hard #board {box-shadow:inset 0 0 33px #1b09087d,0 0 0 1px #8a6a33,0 6px 25px #0d1212aa}
+.lv-nightmare #board {box-shadow:inset 0 0 40px #2a0703a8,0 0 0 1px #a8462e,0 0 22px #7f1d0d55,0 6px 25px #0d1212aa}
+.choice.picked {border-color:var(--gold);box-shadow:inset 0 0 0 2px #e2b263}
+.choice .stars {color:#ffd166;letter-spacing:2px;font-size:13px;margin-inline:4px}
+.choice em {color:var(--gold);font-size:12px;font-style:normal;border:1px solid #806742;border-radius:5px;padding:1px 5px}

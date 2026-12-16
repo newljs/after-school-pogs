@@ -11,6 +11,19 @@ const strength = u => {
   return (atk*2.5 + hp) * rankScale[u.rank];
 };
 
+// Four difficulty tiers. Only the economy bonus is an explicit handicap; the rest
+// changes how thriftily the computer shops, pairs copies and reads your last table.
+export const levels = {
+  rookie:    {label:'新手', stars:1, note:'优先补齐阵容，后期才偶尔刷新找合成。', income:0, budget:0, bonus:1, bonusFrom:6, refresh:1, read:false, focus:false},
+  standard:  {label:'标准', stars:2, note:'会刷新商店追合成，并盯住你上一轮的站位布防。', income:0, budget:0, bonus:1, bonusFrom:6, refresh:1, read:true, focus:false},
+  hard:      {label:'困难', stars:3, note:'每轮多 1 战币，更早凑对升阶，后排专挑你最虚的一路。', income:1, budget:0, bonus:2, bonusFrom:5, refresh:2, read:true, focus:true},
+  nightmare: {label:'噩梦', stars:4, note:'每轮多 2 战币，第 6 轮起阵容满了还继续囤卡换牌，伏击专克你的主力。', income:2, budget:1, budgetFrom:6, bonus:2, bonusFrom:5, refresh:2, read:true, focus:true},
+};
+export const levelIds = Object.keys(levels);
+// The player always draws the base income; only the computer's tier adds coins.
+export const botIncome = (level,round) => rulesFor(round).income + (levels[level]?.income ?? 0);
+export const levelConfig = level => levels[level] ?? levels.rookie;
+
 // Separate deterministic streams keep the opponent independent of player rerolls.
 function generator(state) {
   return () => {
@@ -18,7 +31,7 @@ function generator(state) {
     return state.seed / 4294967296;
   };
 }
-function deal(state,round) {
+function deal(state,round,extra=0) {
   const random = generator(state);
   if (round===1) {
     const draw = (fee,job) => choose(roleIds.filter(id=>roles[id][0]===fee && (!job || roles[id][1]===job)),random);
@@ -31,7 +44,7 @@ function deal(state,round) {
   }
   const pool = [...trapIds];
   state.hand = Array.from({length:3},()=>pool.splice(Math.floor(random()*pool.length),1)[0]);
-  state.coins += rulesFor(round).income;
+  state.coins += rulesFor(round).income + extra;
 }
 export const refreshPrice = state => state.round>=4 ? 3 : 2;
 export function reroll(state) {
@@ -68,12 +81,12 @@ export function fillBench(state) {
 }
 
 export function opening(state) {
-  if (state.round!==1 || occupied(state.slots).length || state.coins!==5 || state.shop.some(id=>!id)) return false;
+  if (state.round!==1 || occupied(state.slots).length || state.coins<5 || state.shop.some(id=>!id)) return false;
   for (const i of [0,1,2]) buy(state,i);
   return fillBench(state);
 }
 
-function arrange(bot,cards,opponent,order) {
+function arrange(bot,cards,opponent,order,cfg=levels.standard) {
   const pool=occupied(bot.slots);
   const chosen=[];
   const score = u => strength(u) + synergies([...chosen,u],cards).length*4
@@ -87,15 +100,22 @@ function arrange(bot,cards,opponent,order) {
   const lanes = [...order].sort((a,b)=>pressure(b)-pressure(a));
   chosen.sort((a,b)=>Number(ranged(a))-Number(ranged(b)) || roles[b.id][3]*b.rank-roles[a.id][3]*a.rank);
   const frontCount = Math.min(3,Math.max(chosen.length-3,Math.ceil(chosen.length/2),chosen.filter(u=>!ranged(u)).length));
+  // Higher tiers aim their back line at the opponent's softest lane.
+  const soft = lane => occupied([opponent[lane],opponent[lane+3]])
+    .reduce((n,u)=>n+roles[u.id][3]*u.rank-(roles[u.id][1]==='守卫'?5:0),0);
+  const back = cfg.focus && opponent.some(Boolean)
+    ? [...lanes].sort((a,b)=>soft(a)-soft(b))
+    : lanes;
   const slots=Array(6).fill(null);
-  chosen.forEach((u,i)=>{slots[i<frontCount ? lanes[i] : lanes[i-frontCount]+3]=u;});
+  chosen.forEach((u,i)=>{slots[i<frontCount ? lanes[i] : back[i-frontCount]+3]=u;});
   bot.slots=[...slots,...pool,...Array(5-pool.length).fill(null)];
 }
 
 function planBot(bot,cards,previous,level) {
+  const cfg=levels[level]??levels.standard;
   const {round} = bot;
   const {limit,traps:capacity}=rulesFor(round);
-  deal(bot,round);
+  deal(bot,round,cfg.income);
   // Random tie breaks never consume the player's or the bot's shop sequence.
   const random=generator({seed:bot.seed^0x7c512ab3});
   const order=[0,1,2];
@@ -130,9 +150,9 @@ function planBot(bot,cards,previous,level) {
   }
   // Limit shopping tempo so the computer cannot build a full upgraded roster
   // before the player has had a chance to expand their team.
-  let budget=round<4?0:round<7?1:2;
-  let bonus=round>=6;
-  for (let refresh=0;refresh<=1;refresh++) {
+  let budget=(round<4?0:round<7?1:2)+(round>=(cfg.budgetFrom??1)?cfg.budget:0);
+  let bonus=round>=cfg.bonusFrom?cfg.bonus:0;
+  for (let refresh=0;refresh<=cfg.refresh;refresh++) {
     if (!budget && !bonus && army(bot).length>=limit) break;
     if (refresh && (bot.coins<refreshPrice(bot)+1 || !reroll(bot))) break;
     while (bot.coins>0) {
@@ -159,16 +179,26 @@ function planBot(bot,cards,previous,level) {
       }
       if (!buy(bot,i)) break;
       if (budget) budget--;
-      else if (!need) bonus=false;
-      arrange(bot,cards,previous,order);
+      else if (!need) bonus--;
+      arrange(bot,cards,previous,order,cfg);
     }
   }
-  arrange(bot,cards,previous,order);
+  arrange(bot,cards,previous,order,cfg);
   const covers=[null,null,null];
   const available=[...bot.hand];
   const lanes=order.filter(i=>bot.slots[i] || bot.slots[i+3]);
   const score = (id,lane)=>{
     const foes=occupied([previous[lane],previous[lane+3]]);
+    if (cfg.focus && foes.length) {
+      const guard=foes.some(u=>roles[u.id][1]==='守卫');
+      const heavy=foes.some(u=>roles[u.id][2]>=6);
+      if (id==='table-09' && guard) return 10;
+      if (id==='p-6' && foes.length===1 && heavy) return 10;
+      if (id==='p-11' && foes.length===2) return 9;
+      if (id==='p-10' && previous[lane+3]) return 5;
+      if (id==='p-4' && foes.length) return 6;
+      if (id==='p-15' && foes.length) return 5;
+    }
     if (id==='table-09') return foes.some(u=>roles[u.id][1]==='守卫')?6:0;
     if (id==='p-11') return foes.length===2?6:0;
     if (id==='p-10') return bot.slots[lane+3]?2:0;
@@ -186,7 +216,7 @@ function planBot(bot,cards,previous,level) {
 }
 
 function prepareRound(game,cards) {
-  const previous = game.level==='standard'?game.slots.slice(0,6):[];
+  const previous = levels[game.level]?.read?game.slots.slice(0,6):[];
   game.phase='prep';
   game.bot.round=game.round;
   const covers=planBot(game.bot,cards,previous,game.level);
@@ -196,8 +226,9 @@ function prepareRound(game,cards) {
 }
 
 export function startGame(cards,level='rookie',seed=Math.floor(Math.random()*2**32)) {
+  const tier=levels[level]?level:'rookie';
   const player = seed=>({seed,coins:0,slots:Array(11).fill(null)});
-  const game={...player(seed),openingSeed:seed,bot:player((seed^0xacf21d9b)>>>0),round:1,level,hp:[20,20],records:[]};
+  const game={...player(seed),openingSeed:seed,bot:player((seed^0xacf21d9b)>>>0),round:1,level:tier,hp:[20,20],records:[]};
   prepareRound(game,cards);
   return game;
 }
@@ -225,7 +256,7 @@ export function settle(game,cards) {
 
 export function validGame(g) {
   if (!g || !Number.isInteger(g.round) || g.round<1 || g.round>9 ||
-      !['prep','review','done'].includes(g.phase) || !['rookie','standard'].includes(g.level)) return false;
+      !['prep','review','done'].includes(g.phase) || !levelIds.includes(g.level)) return false;
   const list=(v,n,check)=>Array.isArray(v) && v.length===n && v.every(check);
   const unit=u=>u===null || (u && roleIds.includes(u.id) && [1,2,3].includes(u.rank));
   const life=hp=>list(hp,2,n=>Number.isInteger(n)&&n>=0&&n<=20);
