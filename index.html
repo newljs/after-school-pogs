@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#131c22">
   <meta name="description" content="在放学后的圆卡摊挑一包卡，亲手撕开、收进卡册，再去水泥地上拍一局。">
   <title>放学后圆卡摊</title>
-  <link rel="stylesheet" href="game.css?v=brawl-1">
+  <link rel="stylesheet" href="game.css?v=wish-1">
 </head>
 <body>
   <header class="masthead">
@@ -20,6 +20,7 @@
         <button data-nav="album" class="tab"><i class="tab-mark mark-album" aria-hidden="true"></i>卡册</button>
         <button data-nav="arena" class="tab"><i class="tab-mark mark-arena" aria-hidden="true"></i>拍卡场</button>
         <a class="tab brawl-link" href="./brawl.html"><i class="tab-mark" aria-hidden="true"></i>圆卡乱斗</a>
+        <a class="tab arcade-link" href="./arcade.html"><i class="tab-mark" aria-hidden="true"></i>课间玩法</a>
       </nav>
       <div class="masthead-tools">
         <span class="balance"><i class="coin" aria-hidden="true"></i><span id="coins">—</span><small>零花钱</small></span>
@@ -60,6 +61,14 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <dialog id="detail" class="dialog" aria-labelledby="dialog-title"></dialog>
   <script>
+    (function () {
+      function goArcade() {
+        var h = (location.hash || '').replace(/^#\/?/, '').toLowerCase();
+        if (/^(c05|c06|p04|p05|m0[1-7])$/.test(h)) location.replace('./arcade.html#' + h);
+      }
+      goArcade();
+      window.addEventListener('hashchange', goArcade);
+    })();
     const loadingMessage = document.getElementById('loading-message');
     const retryLoading = document.getElementById('retry-loading');
     retryLoading.onclick = () => location.reload();
@@ -70,7 +79,7 @@
     const loadingTimer = setTimeout(() => showRetry('加载时间较长，可以再等一会儿或重新打开。'), 12000);
   </script>
   <script type="module">
-    import('./game.mjs?v=brawl-3')
+    import('./game.mjs?v=wish-1')
       .then(game => game.ready)
       .catch(error => {
         showRetry(error.saveMessage || '游戏加载失败，请重新打开。');

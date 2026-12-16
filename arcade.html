@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121b22">
+  <meta name="description" content="放学后圆卡摊的课间玩法：换卡工坊、成就馆、叠卡、同桌双人、课间小游戏与乱斗新玩法。">
+  <title>课间玩法 · 放学后圆卡摊</title>
+  <link rel="stylesheet" href="./arcade.css?v=2">
+</head>
+<body>
+  <header class="arc-top">
+    <div class="arc-top-inner">
+      <a class="arc-back" id="arc-back" href="./index.html"><span aria-hidden="true">‹</span> 圆卡摊</a>
+      <h1 id="arc-title">课间玩法</h1>
+      <div class="arc-tools">
+        <span class="arc-chip" title="零花钱"><i class="coin-dot" aria-hidden="true"></i><b id="arc-coins">—</b></span>
+        <span class="arc-chip shard" title="碎片">◆ <b id="arc-shards">0</b></span>
+        <button class="arc-btn small" id="arc-sound" aria-pressed="false">♪ 声音</button>
+        <button class="arc-btn small" id="arc-help">玩法</button>
+      </div>
+    </div>
+  </header>
+  <main id="arc-root" class="arc-shell">
+    <div class="splash" role="status"><p>正在铺开圆卡…</p></div>
+  </main>
+  <dialog id="arc-sheet" class="arc-dialog" aria-labelledby="arc-sheet-title"></dialog>
+  <dialog id="arc-rules" class="arc-dialog" aria-label="玩法说明"></dialog>
+  <div id="arc-toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="./arcade.mjs?v=1"></script>
+</body>
+</html>

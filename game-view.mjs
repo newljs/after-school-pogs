@@ -231,13 +231,16 @@ export function albumView({ save, cards, groups, current, faction, tier, status,
       : '<div class="panel"><p class="empty" role="status">没有符合条件的圆卡。</p></div>'}`;
 }
 
-export function missingCardDetail(group, page, pageSize) {
+export function missingCardDetail(group, page, pageSize, wish = []) {
   const visible = group.missing.slice(page * pageSize, (page + 1) * pageSize);
+  const wished = id => wish.some(item => item.id === id);
   return `<div class="dialog-head">
-      <div><h2 id="dialog-title">${group.world}缺卡名单</h2><p>已收集 ${group.collected} / ${group.total} 种 · 缺 ${group.missing.length} 种</p></div>
+      <div><h2 id="dialog-title">${group.world}缺卡名单</h2><p>已收集 ${group.collected} / ${group.total} 种 · 缺 ${group.missing.length} 种 · 心愿单 ${wish.length} / 5</p></div>
       <button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button>
     </div>
-    <ul class="missing-card-names">${visible.map(card => `<li><b>${card.name}</b><span>${card.tier}</span></li>`).join('')}</ul>
+    <ul class="missing-card-names with-wish">${visible.map(card => `<li><b>${card.name}</b><span>${card.tier}</span>
+      <button class="wish-toggle ${wished(card.id) ? 'on' : ''}" data-action="wish" data-card-id="${card.id}" aria-pressed="${wished(card.id)}" aria-label="${wished(card.id) ? '取消许愿' : '加入心愿单'} ${card.name}">${wished(card.id) ? '★ 已许愿' : '☆ 许愿'}</button></li>`).join('')}</ul>
+    ${wish.length ? `<p class="wish-list">心愿单：${wish.map(item => item.name).join('、')}</p>` : '<p class="wish-list">点「☆ 许愿」把缺卡加入心愿单（最多 5 张），下次换卡或拆包时会优先提醒。</p>'}
     ${cardPager(page, Math.ceil(group.missing.length / pageSize), 'missing')}`;
 }
 
@@ -374,14 +377,16 @@ export function arenaView({ save, media, mode, selected, getCard, practice, mess
     </div>`;
 }
 
-export function cardDetail(card, count, rounds = 0) {
+export function cardDetail(card, count, rounds = 0, extra = {}) {
   const { color, name } = tierStyles[card.tier];
   const unit = roles[card.id];
   const brawl = unit ? `${unit[1]} · ${unit[2]} 攻 / ${unit[3]} 命 · ${unit[4]}` :
     traps[card.id] ? '伏击 · ' + traps[card.id] : '';
+  const copy = extra.held != null ? `<p class="copy-summary">持有 ${extra.held} · 出战 ${extra.reserved ?? 0} · 可交换 ${extra.tradable ?? 0}${extra.foil ? ' · <b class="foil-mark">已制闪 ✦</b>' : ''}</p>` : '';
   return `<div class="dialog-head"><div><h2 id="dialog-title">${card.name}</h2><p>${card.tier}${card.displayScale > 1 ? '大卡' : ''} · 已有 ${count} 张</p></div>
       <button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button></div>
-    <div class="tilt-card tier-${name}" style="--r:${color}"><div class="tilt-art">${image(card.src, card.name)}<span class="foil-surface" aria-hidden="true"></span></div></div>
+    <div class="tilt-card tier-${name} ${extra.foil ? 'foil-on' : ''}" style="--r:${color}"><div class="tilt-art">${image(card.src, card.name)}<span class="foil-surface" aria-hidden="true"></span></div></div>
     <div class="stats"><div><small>星级</small><b>${card.stars} 星</b></div><div><small>攻击力</small><b>${card.attack}</b></div><div><small>防御力</small><b>${card.defense}</b></div></div>
+    ${copy}
     <div class="scene-controls"><p>${brawl ? `<b>圆卡乱斗 · 出战 ${Number(rounds)||0} 轮</b><br>${brawl}` : '拖动卡面，看看箔纹的反光。'}</p>${action('看卡背', 'data-action="detail-flip"', 'secondary')}</div>`;
 }

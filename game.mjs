@@ -4,7 +4,11 @@ import {
   timedShot, wagerCopies,
 } from './game-state.mjs';
 import {readStored, recoverStored, writeStored} from './save-storage.mjs';
-import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=brawl-2';
+import { albumView, arenaView, cardDetail, groupAlbum, impactEffect, missingCardDetail, packView, shopView, tierStyles } from './game-view.mjs?v=wish-1';
+import { availableCopies, reservedMap, ensureCampus } from './modes/core.mjs?v=1';
+import { toggleWish, replaceWish } from './modes/wish.mjs?v=1';
+import { activeSeal, evaluateSeals } from './modes/achievements/rules.mjs?v=1';
+import { completeTask } from './modes/mini/bingo.mjs?v=1';
 import { createGameAudio } from './game-audio.mjs?v=music-foil-1';
 import { createGamepad } from './gamepad.mjs?v=gamepad-2';
 
@@ -42,7 +46,7 @@ const state = {
   strike: false,
 };
 
-let cards, cardsById, media, save, toastTimer, cpuTimer, resetTimer;
+let cards, cardsById, cardMap, media, save, toastTimer, cpuTimer, resetTimer;
 let persistent = true;
 let blockedSave = '';
 const getCard = id => cardsById.get(id) ?? cards[0];
@@ -319,6 +323,7 @@ function render() {
         state.albumPage = Math.min(state.albumPage, Math.max(0, Math.ceil((current?.results.length ?? 0) / lastPageSize) - 1));
         main.innerHTML = albumView({ ...context, ...filters, groups, current, page: state.albumPage });
         main.querySelector('#album-search [name="search"]').value = state.query;
+        applyAlbumSeals();
       }
       break;
     case 'arena': {
@@ -891,9 +896,40 @@ async function flipAll() {
   refreshRevealCount();
 }
 
+function applyAlbumSeals() {
+  const heading = main.querySelector('.album-heading');
+  if (!heading || !save) return;
+  const campus = ensureCampus(save);
+  const cover = activeSeal(campus, 'cover');
+  const title = activeSeal(campus, 'title');
+  const plate = activeSeal(campus, 'nameplate');
+  heading.dataset.cover = cover?.style ?? '';
+  if (title || plate) {
+    const line = document.createElement('p');
+    line.className = 'seal-line';
+    line.textContent = [plate ? '入学纪念 · 姓名贴' : '', title ? '称号：' + title.name.split(' · ')[0] + ' · 黄金卡册' : ''].filter(Boolean).join(' · ');
+    heading.append(line);
+  }
+}
+function wishPairs() {
+  const campus = ensureCampus(save);
+  return campus.wish.map(id => ({ id, name: getCard(id).name }));
+}
+function refreshMissingDialog() {
+  const group = groupAlbum(cards, save, { faction: state.albumFaction, tier: 'all', status: 'all', query: '' })
+    .find(item => item.world === state.albumWorld);
+  if (!group?.missing.length) { dialog.close(); return; }
+  dialog.innerHTML = missingCardDetail(group, state.missingPage, 6, wishPairs());
+  syncShortcuts();
+  if (!dialog.open) showDialog();
+}
 function openDetail(card, count) {
   state.detail = { card, back: false };
-  dialog.innerHTML = cardDetail(card, count, save.brawl?.appearances?.[card.id]);
+  const campus = ensureCampus(save);
+  dialog.innerHTML = cardDetail(card, count, save.brawl?.appearances?.[card.id], {
+    held: count, reserved: reservedMap(save)[card.id] ?? 0, tradable: availableCopies(save, card.id),
+    foil: campus.foil.includes(card.id) && count > 0,
+  });
   const target = dialog.querySelector('.tilt-card');
   const art = target.querySelector('.tilt-art');
   target.addEventListener('pointermove', event => {
@@ -1134,12 +1170,17 @@ async function strike(shot, byCpu = false, demo = false) {
   let earned = false;
   try {
     if (practice && outcome.flip && !demo) {
-      earned = await change(latest => {
-        if (latest.practiceReward) return false;
+      let granted = false;
+      await change(latest => {
+        ensureCampus(latest);
+        completeTask(latest, 'p01');
+        if (latest.practiceReward) return true;
         latest.practiceReward = true;
         latest.coins += 1;
+        granted = true;
         return true;
       });
+      earned = granted;
     } else if (!practice) {
       const valid = await change(latest => recordStrike(latest, turn, outcome.flip));
       if (!valid) { render(); return; }
@@ -1291,7 +1332,7 @@ async function act(name, button) {
         const pageSize = 6;
         const nextPage = name === 'missing-cards' ? 0 : state.missingPage + (name === 'missing-next' ? 1 : -1);
         state.missingPage = Math.max(0, Math.min(nextPage, Math.ceil(group.missing.length / pageSize) - 1));
-        dialog.innerHTML = missingCardDetail(group, state.missingPage, pageSize);
+        dialog.innerHTML = missingCardDetail(group, state.missingPage, pageSize, wishPairs());
         syncShortcuts();
         if (!dialog.open) showDialog();
         else (dialog.querySelector('[data-action="' + name + '"]:not(:disabled)') ??
@@ -1299,15 +1340,55 @@ async function act(name, button) {
       }
       break;
     }
+    case 'wish': {
+      const id = button.dataset.cardId;
+      let result;
+      await change(latest => {
+        ensureCampus(latest);
+        result = toggleWish(latest.campus, id, latest.owned);
+        return result.ok;
+      });
+      if (result?.full) {
+        const campus = ensureCampus(save);
+        dialog.innerHTML = `<div class="dialog-head"><div><h2 id="dialog-title">心愿单已满 5 个</h2><p>选一个位置换成「${getCard(id).name}」</p></div><button class="dialog-close" data-action="close-dialog" aria-label="关闭">×</button></div>
+          <ul class="missing-card-names">${campus.wish.map((wid, i) => `<li><b>${getCard(wid).name}</b><button class="wish-toggle" data-action="wish-replace" data-card-id="${id}" data-index="${i}">换成它</button></li>`).join('')}</ul>`;
+        syncShortcuts();
+        if (!dialog.open) showDialog();
+        return;
+      }
+      if (result?.ok) feedback(result.added ? '已加入心愿单：' + getCard(id).name : '已从心愿单移除');
+      refreshMissingDialog();
+      break;
+    }
+    case 'wish-replace': {
+      const id = button.dataset.cardId, index = Number(button.dataset.index);
+      await change(latest => { ensureCampus(latest); return replaceWish(latest.campus, index, id, latest.owned).ok; });
+      feedback('心愿单已换成：' + getCard(id).name);
+      refreshMissingDialog();
+      break;
+    }
     case 'odds': openOdds(); break;
     case 'tear': await animateTear(); break;
     case 'reveal-all': await flipAll(); break;
-    case 'collect':
-      if (await change(collectPack)) {
+    case 'collect': {
+      let done = [], freshSeals = [];
+      if (await change(latest => {
+        if (!collectPack(latest)) return false;
+        ensureCampus(latest);
+        const wish = latest.campus.wish;
+        done = wish.filter(id => (latest.owned[id] ?? 0) > 0);
+        if (done.length) latest.campus.wish = wish.filter(id => !done.includes(id));
+        freshSeals = evaluateSeals(latest.campus, latest.owned, cardMap);
+        return true;
+      })) {
         navigate('album');
-        feedback('五张圆卡已放进卡册');
+        const notes = [];
+        if (done.length) notes.push('心愿达成：' + done.map(id => getCard(id).name).join('、'));
+        if (freshSeals.length) notes.push('解锁纪念章：' + freshSeals.map(id => ({ enroll: '入学纪念章', leaf: '绿叶封面', violet: '紫纹封面', egypt: '埃及场地', pirate: '船板场地', blackgold: '黑金卡背', warrior: '勇士入场', legend: '传奇收藏家' }[id] ?? id)).join('、'));
+        feedback(notes.length ? '五张圆卡已放进卡册 · ' + notes.join(' · ') : '五张圆卡已放进卡册');
       }
       break;
+    }
     case 'close-dialog': dialog.close(); break;
     case 'detail-flip':
       state.detail.back = !state.detail.back;
@@ -1435,6 +1516,7 @@ async function init() {
   cards = manifest.cards.map(card => ({ ...card, src: assetRoot + card.file,
     faction: card.faction ?? (card.name.includes('僵尸') ? '僵尸' : '植物') }));
   cardsById = new Map(cards.map(card => [card.id, card]));
+  cardMap = Object.fromEntries(cards.map(card => [card.id, card]));
   const packagePath = id => assetRoot + manifest.packaging.find(pack => pack.id === id).file;
   media = { bag: packagePath('pack-front'), openBox: packagePath('box-open'), back: assetRoot + manifest.back.file };
   const initialize = () => {

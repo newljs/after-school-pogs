@@ -45,6 +45,16 @@
     <div id="bond-list"></div>
   </dialog>
   <div role="status" aria-live="polite" id="toast" hidden></div>
+  <script>
+    (function () {
+      function goArcade() {
+        var h = (location.hash || '').replace(/^#\/?/, '').toLowerCase();
+        if (/^(b03|b04|b05)$/.test(h)) location.replace('./arcade.html#' + h);
+      }
+      goArcade();
+      window.addEventListener('hashchange', goArcade);
+    })();
+  </script>
   <script type="module" src="./battle/table.mjs?v=league-5"></script>
 </body>
 </html>

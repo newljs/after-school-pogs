@@ -467,7 +467,7 @@ button.lineup-entry:hover { background: #3b443b; }
 }
 @media (max-width: 760px) {
   .masthead-inner { grid-template-columns: 1fr auto; min-height: auto; gap: 10px; padding-block: 11px; }
-  .tabs { grid-row: 2; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4,1fr); }
+  .tabs { grid-row: 2; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5,1fr); }
   .shop-layout { grid-template-columns: 1fr; }
   .aside { grid-template-columns: 1fr 1fr; }
   .masthead-inner, .shell { padding-inline: 14px; }
@@ -807,3 +807,20 @@ button[data-xbox="Y"] { --key-color: #f3cf5b; }
 button[data-xbox]:not(.seam):disabled::after { display: none; }
 button.small-link[data-xbox] { padding-right: 24px; }
 button.small-link[data-xbox]::after { top: 50%; right: 0; transform: translateY(-50%); }
+
+/* C03 心愿单 / C05 闪卡 / C06 已装备外观在卡册里的实际变化 */
+.arcade-link { text-decoration: none; color: #9fd8ff; }
+.arcade-link .tab-mark { border-radius: 50%; }
+.missing-card-names.with-wish li { gap: 8px; }
+.missing-card-names.with-wish b { flex: 1; }
+.wish-toggle { border: 1px solid #6b7d5a; background: #22332a; color: #cfe6b2; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 700; white-space: nowrap; min-height: 32px; }
+.wish-toggle.on { background: #46361f; border-color: #bc924c; color: var(--gold); }
+.wish-list { margin-top: 8px; color: var(--soft); font-size: 12.5px; line-height: 1.6; }
+.copy-summary { margin: 8px 0 0; color: #cfdcc8; font-size: 13px; text-align: center; }
+.copy-summary .foil-mark { color: var(--gold); }
+.tilt-card.foil-on .tilt-art { box-shadow: 0 0 0 2px #ffd479, 0 0 26px #ffb84d88, 0 10px 22px #0009; }
+.tilt-card.foil-on .foil-surface { opacity: .85; }
+.album-heading[data-cover="leaf"] { background: linear-gradient(120deg, #223a26aa, #16261ecc); border-left: 5px solid #7db35e; }
+.album-heading[data-cover="violet"] { background: linear-gradient(120deg, #33264cAA, #1d1730cc); border-left: 5px solid #a98be0; }
+.album-heading[data-cover="leaf"] h1::after, .album-heading[data-cover="violet"] h1::after { content: " · 已装备封面"; font-size: 12px; color: var(--soft); font-weight: 500; letter-spacing: 0; }
+.album-heading .seal-line { margin-top: 4px; font-size: 12.5px; color: var(--gold); }
